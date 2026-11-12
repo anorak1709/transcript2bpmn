@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Check } from "lucide-react"
 import { useState } from "react"
 import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
 
 import { Page } from "@/components/app-shell"
 import { PageHeader } from "@/components/dossier"
+import { ArrowBubble, Reveal } from "@/components/motion"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -20,6 +21,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/api"
 import { countOf, formatDay } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
 function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient()
@@ -122,7 +124,7 @@ export function Projects() {
       {isPending ? (
         <div className="space-y-3" aria-busy>
           {Array.from({ length: 3 }, (_, i) => (
-            <Skeleton key={i} className="h-16 rounded-sm bg-raised" />
+            <Skeleton key={i} className="h-24 rounded-3xl bg-surface" />
           ))}
         </div>
       ) : error ? (
@@ -130,57 +132,66 @@ export function Projects() {
           Couldn't load the index: {error.message}
         </p>
       ) : data.length === 0 ? (
-        <div className="measure py-10">
-          <p className="macro text-[clamp(2rem,5vw,3rem)]">No processes yet</p>
-          <p className="mt-2 text-fg-muted">
-            Open a file for a process, then add a meeting transcript or recording. The map is drafted from what was
-            said, and every step keeps a reference to the words behind it.
-          </p>
-          <Button className="mt-6" onClick={() => setCreating(true)}>
-            Create the first process
-          </Button>
-        </div>
+        <Reveal className="bezel max-w-xl">
+          <div className="bezel-core p-7 sm:p-9">
+            <h2 className="text-[2rem]">No processes yet</h2>
+            <p className="mt-3 text-fg-muted">
+              Create a process, then add a meeting transcript or recording. The map is drafted from what was said, and
+              every step keeps a link to the words behind it.
+            </p>
+            <Button className="mt-7" onClick={() => setCreating(true)}>
+              Create the first process
+              <ArrowBubble />
+            </Button>
+          </div>
+        </Reveal>
       ) : (
-        <ul className="border-t-2 border-fg">
+        <ul className="space-y-3">
           {data.map((p, i) => {
             const needs = p.open_conflicts + p.open_policy_differences + p.open_gaps
             return (
-              <li key={p.id} className="border-b-2 border-fg">
+              <Reveal as="li" key={p.id} delay={Math.min(i, 6) * 60}>
                 <Link
                   to={`/projects/${p.id}`}
-                  className="transition-quiet group grid grid-cols-[auto_1fr_auto] items-center gap-x-5 py-5 hover:bg-surface sm:gap-x-8 sm:px-3"
+                  className="group/button transition-quiet flex items-center gap-4 rounded-3xl bg-raised px-5 py-5 shadow-soft ring-1 ring-fg/[0.05] hover:-translate-y-0.5 hover:shadow-float sm:gap-6 sm:px-7"
                 >
-                  <span
-                    className="macro tabular text-[clamp(2rem,5vw,3.5rem)] text-fg-subtle group-hover:text-fg"
-                    aria-hidden
-                  >
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="macro block text-[clamp(1.35rem,3vw,2rem)] break-words">{p.name}</span>
-                    <span className="label tabular mt-2 block">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[1.35rem] leading-tight font-semibold tracking-tight break-words">
+                      {p.name}
+                    </span>
+                    <span className="tabular mt-1.5 block text-fg-muted">
                       {countOf(p.transcripts.filter((t) => t.purpose === "meeting").length, "meeting")}
                       {p.revised_at ? ` · revised ${formatDay(p.revised_at)}` : " · no map yet"}
-                      <span className="text-fg-subtle">
-                        {" "}
-                        · P-{p.id.slice(0, 4).toUpperCase()}
-                        {p.map_version ? ` · REV ${p.map_version}` : ""}
-                      </span>
+                      {p.map_version ? ` · map v${p.map_version}` : ""}
                     </span>
                   </span>
-                  <span className="flex items-center gap-4">
-                    {needs > 0 ? (
-                      <span className="label flex items-center gap-2 font-semibold whitespace-nowrap text-signal">
-                        <span className="stripes inline-block h-3 w-6" aria-hidden />
-                        {needs} need{needs === 1 ? "s" : ""} you
-                      </span>
-                    ) : p.merged_map_id ? (
-                      <span className="label whitespace-nowrap">All settled</span>
-                    ) : null}
-                    <ArrowRight className="size-6 shrink-0 text-fg" strokeWidth={2.5} aria-hidden />
+                  {needs > 0 ? (
+                    <span className="hidden items-center gap-2 rounded-full bg-signal-tint px-3 py-1.5 text-sm font-medium whitespace-nowrap text-signal sm:inline-flex">
+                      <span className="inline-block size-2 rounded-full bg-signal" aria-hidden />
+                      {needs} need{needs === 1 ? "s" : ""} you
+                    </span>
+                  ) : p.merged_map_id ? (
+                    <span className="hidden items-center gap-1.5 rounded-full bg-sage-tint px-3 py-1.5 text-sm font-medium whitespace-nowrap text-sage sm:inline-flex">
+                      <Check className="size-4" strokeWidth={2} aria-hidden />
+                      All settled
+                    </span>
+                  ) : null}
+                  <span
+                    className={cn(
+                      "relative inline-flex size-10 shrink-0 items-center justify-center rounded-full transition-transform duration-500 ease-spring group-hover/button:translate-x-0.5 group-hover/button:scale-105",
+                      needs > 0 ? "bg-signal text-white" : "bg-fg/[0.05] text-fg",
+                    )}
+                    aria-hidden
+                  >
+                    <ArrowRight className="size-4" />
                   </span>
+                  {needs > 0 && (
+                    <span className="sr-only">
+                      {needs} need{needs === 1 ? "s" : ""} you
+                    </span>
+                  )}
                 </Link>
-              </li>
+              </Reveal>
             )
           })}
         </ul>

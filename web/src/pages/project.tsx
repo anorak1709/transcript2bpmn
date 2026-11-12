@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ArrowRight, Check, ChevronDown, MoreHorizontal } from "lucide-react"
+import { Check, ChevronDown, MoreHorizontal } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { toast } from "sonner"
 
 import { Page } from "@/components/app-shell"
 import { ConflictPoint, PolicyDifference } from "@/components/conflict-card"
-import { Framed, PageHeader, Section, StatusMark } from "@/components/dossier"
+import { PageHeader, Section, StatusMark } from "@/components/dossier"
+import { ArrowBubble, Reveal } from "@/components/motion"
 import { AddFiles, Signoffs, Speakers } from "@/components/process-file"
 import { Improvements, ReviewQueue } from "@/components/review-tools"
 import {
@@ -224,17 +225,40 @@ type ReviewItem =
 
 const KIND_WORD = { disagreement: "Meetings disagree", policy: "Against the policy", gap: "Nobody said" }
 
-function NextStep({ to, onGo }: { to: Step | null; onGo: (s: Step) => void }) {
+/** The heading of a step and one line on what to do here. */
+function StepIntro({ title, help, needs }: { title: React.ReactNode; help: React.ReactNode; needs?: boolean }) {
+  return (
+    <Reveal className="mb-10">
+      <h2 className="flex flex-wrap items-center gap-x-3 text-[clamp(1.85rem,4vw,2.6rem)]">
+        {needs && <span className="inline-block size-3 rounded-full bg-signal" aria-hidden />}
+        {title}
+      </h2>
+      <p className="measure mt-3 text-[1.05rem] text-fg-muted">{help}</p>
+    </Reveal>
+  )
+}
+
+/** The way forward. It's the step's main button when nothing here still needs you. */
+function NextStep({
+  to,
+  onGo,
+  primary,
+  hint,
+}: {
+  to: Step | null
+  onGo: (s: Step) => void
+  primary?: boolean
+  hint?: string
+}) {
   if (!to) return null
   return (
-    <div className="mt-16 flex items-center justify-between gap-4 border-t-2 border-fg pt-4">
-      <span className="label text-fg-subtle" aria-hidden>
-        &gt;&gt;&gt;
-      </span>
-      <Button variant="outline" onClick={() => onGo(to)}>
-        Next: {STEP_LABEL[to]} <ArrowRight aria-hidden />
+    <Reveal className="mt-16 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6">
+      <p className="text-sm text-fg-muted">{hint}</p>
+      <Button variant={primary ? "default" : "outline"} onClick={() => onGo(to)}>
+        Next: {STEP_LABEL[to]}
+        <ArrowBubble />
       </Button>
-    </div>
+    </Reveal>
   )
 }
 
@@ -376,55 +400,54 @@ export function ProjectPage() {
           </Link>
         }
         title={p.name}
-        code={`UNIT / P-${p.id.slice(0, 4).toUpperCase()}${p.map_version ? ` · REV ${p.map_version}` : ""}`}
+        code={p.map_version ? `Map v${p.map_version}` : undefined}
         revision={
           <>
             {countOf(meetings.length, "meeting")}
             {policies.length ? ` · ${countOf(policies.length, "policy document").toLowerCase()}` : ""}
-            {p.map_version ? ` · map v${p.map_version}` : ""}
             {p.revised_at ? ` · revised ${formatDay(p.revised_at)}` : ""}
           </>
         }
         actions={
           p.merged_map_id && (
-            <Button asChild>
-              <Link to={`/maps/${p.merged_map_id}`}>Open the map</Link>
+            <Button asChild variant="outline">
+              <Link to={`/maps/${p.merged_map_id}`}>
+                Open the map
+                <ArrowBubble />
+              </Link>
             </Button>
           )
         }
       />
 
-      <nav aria-label="Steps" className="mb-14">
-        <ol className="grid grid-cols-2 gap-[2px] border-2 border-fg bg-fg sm:grid-cols-4">
+      <Reveal as="nav" aria-label="Steps" className="mb-14" delay={80}>
+        <ol className="bezel grid grid-cols-2 gap-1.5 sm:grid-cols-4">
           {STEPS.map((s, i) => {
             const st = status[s]
             const current = s === step
             return (
-              <li key={s} className="bg-bg">
+              <li key={s}>
                 <button
                   type="button"
                   onClick={() => go(s)}
                   aria-current={current ? "step" : undefined}
                   className={cn(
-                    "transition-quiet flex h-full w-full flex-col items-start gap-3 px-4 pt-3 pb-4 text-left hover:bg-surface",
-                    current && "bg-surface shadow-[inset_0_6px_0_var(--fg)]",
+                    "transition-quiet flex h-full w-full flex-col items-start gap-1.5 rounded-[calc(2rem-0.375rem)] px-5 py-4 text-left",
+                    current ? "bezel-core" : "hover:bg-fg/[0.04]",
                   )}
                 >
+                  <span className="flex items-center gap-2 text-sm text-fg-subtle">
+                    <span className="tabular">0{i + 1}</span>
+                    {st.done && <Check className="size-4 text-sage" strokeWidth={2} aria-hidden />}
+                  </span>
+                  <span className="text-[1.15rem] font-semibold tracking-tight">{STEP_LABEL[s]}</span>
                   <span
                     className={cn(
-                      "macro tabular text-[clamp(2.5rem,5vw,4rem)]",
-                      current ? "text-hazard" : st.done ? "text-fg" : "text-fg-subtle",
+                      "flex items-center gap-2 text-sm",
+                      st.needs ? "font-medium text-signal" : "text-fg-muted",
                     )}
-                    aria-hidden
                   >
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <span className="flex items-center gap-1.5 font-mono text-[0.85rem] font-semibold tracking-[0.08em] uppercase">
-                    {st.done && <Check className="size-4" strokeWidth={3} aria-hidden />}
-                    {STEP_LABEL[s]}
-                  </span>
-                  <span className={cn("label flex items-center gap-2", st.needs ? "font-semibold text-signal" : "")}>
-                    {st.needs && <span className="stripes inline-block h-3 w-5" aria-hidden />}
+                    {st.needs && <span className="inline-block size-2 rounded-full bg-signal" aria-hidden />}
                     {st.text}
                   </span>
                 </button>
@@ -432,11 +455,15 @@ export function ProjectPage() {
             )
           })}
         </ol>
-      </nav>
+      </Reveal>
 
       <div className="max-w-[880px]">
         {step === "meetings" && (
           <div className="space-y-14">
+            <StepIntro
+              title={meetings.length ? "What was said" : "Start with a meeting"}
+              help="Upload recordings or transcripts and the map is drafted from them. Add the written policy too, and it's checked against what people said."
+            />
             <Section
               title="Meetings"
               id="meetings"
@@ -455,6 +482,7 @@ export function ProjectPage() {
               <AddFiles
                 project={p}
                 purpose="meeting"
+                primary={meetings.length === 0}
                 accept={ACCEPTED_UPLOADS}
                 prompt="Drop a recording or transcript to add it."
                 hint=".vtt .srt .txt .docx or .mp3 .m4a .wav .webm .mp4 · processing starts on its own"
@@ -483,7 +511,12 @@ export function ProjectPage() {
                 <Speakers projectId={p.id} refresh={merged} />
               </Section>
             )}
-            <NextStep to={hasMap ? "review" : null} onGo={go} />
+            <NextStep
+              to={hasMap ? "review" : null}
+              onGo={go}
+              primary={hasMap && !processing}
+              hint={processing ? "Review opens once processing finishes." : undefined}
+            />
           </div>
         )}
 
@@ -493,16 +526,18 @@ export function ProjectPage() {
               <p className="text-lg text-fg-muted">Add a meeting first: there's nothing to review yet.</p>
             ) : (
               <>
-                <h2 className="macro flex flex-wrap items-center gap-x-4 gap-y-2 text-[clamp(2rem,5vw,3.5rem)]">
-                  {items.length > 0 && <span className="stripes inline-block h-[0.7em] w-[1.4em]" aria-hidden />}
-                  {items.length ? `${items.length} need${items.length === 1 ? "s" : ""} you` : "Nothing needs you"}
-                </h2>
-                <p className="mt-4 mb-8 text-fg-muted">
-                  {items.length
-                    ? "Open one to see who said what and settle it. Settled items leave the list."
-                    : "The meetings agree, match the policy and leave no gaps."}
-                </p>
-                <ul className="border-t-2 border-fg">
+                <StepIntro
+                  needs={items.length > 0}
+                  title={
+                    items.length ? `${items.length} need${items.length === 1 ? "s" : ""} you` : "Nothing needs you"
+                  }
+                  help={
+                    items.length
+                      ? "Open one, read who said what, and pick what's right. Settled items leave the list."
+                      : "The meetings agree, match the policy and leave no gaps."
+                  }
+                />
+                <ul className="space-y-3">
                   {items.map((it, n) => {
                     const isOpen = open === it.key
                     const title = it.kind === "gap" ? it.gap.description : question(it.conflict.description)
@@ -515,33 +550,51 @@ export function ProjectPage() {
                             ? "Only in the policy"
                             : "Only in the meetings"
                     return (
-                      <li key={it.key} className={cn("border-b-2 border-fg", isOpen && "bg-raised")}>
+                      <Reveal
+                        as="li"
+                        key={it.key}
+                        delay={Math.min(n, 6) * 50}
+                        className={cn(
+                          "overflow-hidden rounded-3xl bg-raised ring-1 ring-fg/[0.05] transition-[box-shadow,transform] duration-500 ease-spring",
+                          isOpen ? "shadow-float" : "shadow-soft hover:-translate-y-0.5 hover:shadow-float",
+                        )}
+                      >
                         <button
                           type="button"
                           aria-expanded={isOpen}
                           aria-controls={`item-${it.key}`}
                           onClick={() => setOpen(isOpen ? null : it.key)}
-                          className="transition-quiet flex w-full items-stretch gap-4 text-left hover:bg-surface"
+                          className="flex w-full items-start gap-4 px-5 py-5 text-left sm:px-6"
                         >
-                          <span className="stripes w-2 shrink-0" aria-hidden />
-                          <span className="min-w-0 flex-1 py-5">
-                            <span className="label block text-signal">
-                              <Framed>{KIND_WORD[it.kind]}</Framed>
-                              <span className="text-fg-subtle"> · #{String(n + 1).padStart(2, "0")}</span>
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className={cn(
+                                "eyebrow",
+                                it.kind !== "gap" ? "bg-signal-tint text-signal" : "bg-surface text-fg-muted",
+                              )}
+                            >
+                              {KIND_WORD[it.kind]}
                             </span>
-                            <span className="mt-2 block text-[1.15rem] leading-snug font-semibold">{title}</span>
+                            <span className="mt-3 block text-[1.15rem] leading-snug font-semibold tracking-tight">
+                              {title}
+                            </span>
                             <span className="mt-1 block text-fg-muted">{sub}</span>
                           </span>
-                          <ChevronDown
+                          <span
                             className={cn(
-                              "mt-7 mr-3 size-5 shrink-0 text-fg transition-transform",
+                              "mt-1 inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-fg/[0.05] transition-transform duration-500 ease-spring",
                               isOpen && "rotate-180",
                             )}
                             aria-hidden
-                          />
+                          >
+                            <ChevronDown className="size-4" />
+                          </span>
                         </button>
                         {isOpen && (
-                          <div id={`item-${it.key}`} className="border-t border-line pt-4 pr-3 pb-6 pl-6">
+                          <div
+                            id={`item-${it.key}`}
+                            className="animate-in fade-in slide-in-from-top-1 border-t border-line px-5 pt-5 pb-6 duration-500 sm:px-6"
+                          >
                             {it.kind === "disagreement" ? (
                               <ConflictPoint
                                 bare
@@ -576,17 +629,19 @@ export function ProjectPage() {
                             )}
                           </div>
                         )}
-                      </li>
+                      </Reveal>
                     )
                   })}
                 </ul>
 
                 <details className="group mt-12">
-                  <summary className="label flex min-h-11 items-center gap-2 border-y-2 border-fg py-2 font-semibold text-fg [&::-webkit-details-marker]:hidden">
-                    <ChevronDown
-                      className="size-5 -rotate-90 text-fg-muted transition-transform group-open:rotate-0"
+                  <summary className="flex min-h-11 items-center gap-3 text-[1.05rem] font-medium text-fg-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+                    <span
+                      className="inline-flex size-8 items-center justify-center rounded-full bg-fg/[0.05]"
                       aria-hidden
-                    />
+                    >
+                      <ChevronDown className="size-4 -rotate-90 transition-transform duration-500 ease-spring group-open:rotate-0" />
+                    </span>
                     Check the AI's draft, step by step
                   </summary>
                   <div className="mt-3">
@@ -595,27 +650,36 @@ export function ProjectPage() {
                 </details>
               </>
             )}
-            <NextStep to="improve" onGo={go} />
+            <NextStep
+              to="improve"
+              onGo={go}
+              primary={hasMap && items.length === 0}
+              hint={items.length ? "You can come back to these any time." : undefined}
+            />
           </div>
         )}
 
         {step === "improve" && (
           <div>
-            <h2 className="macro text-[clamp(2rem,5vw,3.5rem)]">Where it could be better</h2>
-            <p className="mt-2 mb-8 text-fg-muted">
-              Read from the map's shape: work done by hand, handoffs, approvals.
-            </p>
+            <StepIntro
+              title="Where it could be better"
+              help="Ideas read from the map's shape: work done by hand, handoffs between teams, approvals. Take what's useful."
+            />
             {hasMap ? (
               <Improvements mapId={p.merged_map_id!} aiAvailable={!!integrations.data?.ai} key={refresh} />
             ) : (
               <p className="text-fg-muted">Ideas appear once there's a map.</p>
             )}
-            <NextStep to="share" onGo={go} />
+            <NextStep to="share" onGo={go} primary hint="Nothing to settle here: ideas are optional." />
           </div>
         )}
 
         {step === "share" && (
           <div className="space-y-14">
+            <StepIntro
+              title="Share and sign off"
+              help="Send each person a private link to confirm their part of the map, then take the map with you."
+            />
             <Section title="Sign-off" id="signoff" aside="Each person confirms their part">
               {hasMap ? <Signoffs project={p} /> : <p className="text-fg-muted">Available once there's a map.</p>}
             </Section>

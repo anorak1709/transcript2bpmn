@@ -1,72 +1,88 @@
 # Transcript to BPMN: design system (MASTER)
 
-Source of truth for the web app. Tokens live in `web/src/index.css`.
+Source of truth for the web app. Tokens live in `web/src/index.css`; motion pieces in `web/src/components/motion.tsx`.
 
-## Direction: Industrial print (2026-10-25)
+## Direction: Editorial luxury (2026-11-12)
 
-Chosen by the user via the industrial-brutalist-ui skill: **Swiss Industrial Print**, light only. Unbleached paper,
-carbon ink, one aviation red. Rigid compartments drawn with ink rules, huge uppercase headings, mono telemetry. Light
-only: never mix in a dark substrate. It replaces the dark "Swiss workbench" look; the structure below is unchanged.
+Chosen by the user via the high-end-visual-design skill, with the brief "user friendly, same skeleton". Warm cream,
+espresso ink, muted sage and clay. Floating white cards with soft diffused shadows, pill buttons, generous space,
+a faint paper grain, spring motion. Light only. It replaces the industrial print look; the structure is unchanged.
 
 ## Structure: guided steps (kept)
 
-- A process is four steps, **01 Meetings → 02 Review → 03 Improve → 04 Share**, one on screen at a time.
-- The page opens on the first step that needs you and pins it in `?step=`. Every step ends with `>>> NEXT: … →`.
-- **Review is a short list; open one.** Each row: hazard stripe on the left edge, `[ KIND ] · #01` label, the one-line
-  question, then a one-line subtitle. Opening a row shows the evidence and the choices. One row open at a time.
-- "Open the map" is always in the page header.
+- A process is four steps, **01 Meetings → 02 Review → 03 Improve → 04 Share**, one on screen at a time, shown in a
+  bezel tray: the current step is the raised white card.
+- Every step opens with a heading and one line on what to do here (`StepIntro`), and ends with **Next: … →**. That Next
+  button is the espresso primary when nothing on the step still needs you, and an outline pill when something does.
+- **One primary per view.** Meetings: "Choose files" when there are no meetings yet, otherwise Next. Review: settling.
+  Improve: Next. Share: "Ask someone to sign off…". "Open the map" lives in the page header as an outline pill.
+- **Review is a short list; open one.** Each row is a white card: a kind pill (clay for disagreements and policy
+  differences, neutral for gaps), the one-line question, a one-line subtitle, a disc with a chevron. One open at a time.
+- The page opens on the first step that needs you and pins it in `?step=`.
 
-## Colour (contrast measured against paper #F4F4F0)
+## Colour (contrast measured against cream #FDFBF7)
 
-| Token         | Hex     | Use                                                 | Contrast       |
-| ------------- | ------- | --------------------------------------------------- | -------------- |
-| `bg`          | #F4F4F0 | paper                                               |                |
-| `surface`     | #EAE8E3 | hover rows, current step                            |                |
-| `raised`      | #FFFFFF | fields, menus, opened review row, diagram shapes    |                |
-| `fg`          | #111111 | ink: text, compartment rules, focus ring            | 17.1           |
-| `fg-muted`    | #3A3A36 | secondary text, labels                              | 10.4           |
-| `fg-subtle`   | #5C5C56 | telemetry, inactive numerals                        | 6.1            |
-| `control`     | #76766F | disabled borders                                    | 4.2 (≥3 UI)    |
-| `line`        | #C9C7C0 | soft row dividers (decorative)                      |                |
-| `line-strong` | #111111 | structural rules                                    |                |
-| `signal`      | #C41414 | red **text** and the main button (white type 6.1)   | 5.5            |
-| `hazard`      | #E61919 | stripes, big numerals, disputed steps on the map    | 4.2: never small text |
+| Token         | Hex     | Use                                                | Contrast       |
+| ------------- | ------- | -------------------------------------------------- | -------------- |
+| `bg`          | #FDFBF7 | cream page                                         |                |
+| `surface`     | #F5F0E8 | quiet panels, hover rows                           |                |
+| `raised`      | #FFFFFF | cards, fields, menus, diagram shapes               |                |
+| `fg`          | #1F1915 | espresso: text, the primary button, focus ring     | 16.8           |
+| `fg-muted`    | #5B5048 | secondary text, labels                             | 7.6            |
+| `fg-subtle`   | #7B6F66 | tertiary (on cream and white only)                 | 4.7            |
+| `control`     | #8A7E74 | disabled edges                                     | 3.8 (≥3 UI)    |
+| `line`        | #E8E1D6 | dividers                                           |                |
+| `line-strong` | #D8CFC2 | field and outline-button edges                     |                |
+| `signal`      | #B04E33 | clay: **needs you** text, dots and pills           | 5.1            |
+| `signal-tint` | #F7E6DE | behind clay pills                                  |                |
+| `sage`        | #4B5E43 | done, approved, the demo chip                      | 6.8            |
+| `sage-tint`   | #E9EEE4 | behind sage pills, text selection                  |                |
 
-Red means exactly three things: **needs you** (counts, stripes, review labels), the **current step's numeral**, and the
-**one main button** per view. Focus is a 2px **ink** outline. Status is always glyph + words, never colour alone.
+Cream on espresso is 16.8; white on `signal-hover` (#9A4229) is 6.6. Clay means one thing: needs you. The primary
+action is espresso. Status is always glyph + words, never colour alone.
 
-## Typography (self-hosted, @fontsource 5.3.0)
+## Typography (self-hosted, @fontsource-variable 5.3.0)
 
-- **Archivo Black** for macro type (`.macro`): uppercase, tracking -0.04em, leading 0.9. Page title
-  `clamp(2.75rem, 8vw, 7rem)`. Step and section headings `clamp(2rem, 5vw, 3.5rem)`. Numerals 01–04 at up to 4rem.
-- **IBM Plex Mono** for labels, telemetry, nav, buttons and tabs (`.label`): 12–13px, uppercase, tracking 0.06–0.08em.
-- **Inter** for sentences: questions, quotes, descriptions and help. 16px, normal case, line-height 1.55. Long text
-  is never set in uppercase mono.
+- **Geist** for everything: headings at 600 with -0.03em tracking and 1.04 leading; sentences at 16px, line-height 1.6.
+  Page title `clamp(2.25rem, 5.5vw, 4.25rem)`; step heading `clamp(1.85rem, 4vw, 2.6rem)`; section heading 1.4rem.
+- **Geist Mono** only for keys and codes.
+- `.eyebrow`: the small pill above a heading (11px, uppercase, 0.18em tracking). `.label`: 12px uppercase over fields.
+- No uppercase sentences, no ASCII ornament, no fake telemetry.
 
-## Layout & ornament
+## Surfaces & layout
 
-- Compartments: 2px ink rules. The step bar is a `gap-[2px]` grid on ink. Square corners everywhere (all radius 0).
-- Page header: a telemetry strip between two ink rules, with `+` registration marks on its corners. On the left, the
-  back link or `///`; on the right, real data such as `UNIT / P-1388 · REV 2`.
-- ASCII framing: `[ SECTION ]`, `>>>`, `///`. The brackets and arrows are `aria-hidden`.
-- Hazard stripes (`.stripes`) appear only next to words that say "needs you". No page footer.
-- Texture: one fixed, 5%-opacity SVG grain over the page, with `pointer-events: none`. No scanlines or halftone; the
-  user chose subtle.
-- Width: max 1120px, gutter 16px on phones and 32px from sm up. No horizontal scroll at 375px; checked. Phones show the
-  short wordmark `T2B`, with "Transcript to BPMN" kept for screen readers.
+- Radii: 1rem fields, 1.5rem menus, 2rem cards (`rounded-3xl`), pills for buttons.
+- Shadows: `--shadow-soft` on resting cards, `--shadow-float` on hover, menus and the nav. Never a hard drop shadow.
+- **Double bezel** (`.bezel` + `.bezel-core`): an outer tray tinted 4% espresso with a 6% ring, 6px padding, 2rem radius;
+  an inner white core with a concentric radius and a 1px white inner highlight. Used for the step tray, the sign-in
+  card and empty states.
+- **Floating pill nav**: detached from the top (`pt-4`), `w-max`, glass (`bg-raised/75` + `backdrop-blur-xl`), sticky.
+  On phones it shows "T2B" (full name for screen readers) and a menu button whose two bars rotate into a cross; the menu
+  is a full-screen glass overlay whose links slide up one after another.
+- Content max-width 1120px; 16px gutter on phones, 32px from sm up. No horizontal scroll at 375px (checked).
+- Grain: one fixed, 3%-opacity SVG noise layer, `pointer-events: none`.
 
 ## Motion
 
-120ms in, 80ms out, colour and opacity only. Honour `prefers-reduced-motion`.
+- One curve: `--ease-spring: cubic-bezier(0.32, 0.72, 0, 1)`. Buttons 500ms, press `scale(0.98)`.
+- **Scroll reveal** (`<Reveal>`): blocks start `translateY(1.25rem)`, blurred 6px, transparent, and resolve over 800ms
+  once an IntersectionObserver sees them; `delay` staggers siblings (≤300ms). Headers, sections, step tray, list rows.
+- **Button-in-button** (`<ArrowBubble>`): the trailing arrow sits in its own disc that nudges right/up and scales 1.05
+  on hover.
+- Only `transform`, `opacity` and `filter` (entry only) are animated. `backdrop-blur` is on the fixed nav and overlay
+  only. `prefers-reduced-motion` turns reveals and transitions off.
+
+## Icons
+
+Lucide at stroke-width 1.5 (set globally), decorative ones `aria-hidden`.
 
 ## The diagram
 
-bpmn-js is themed for rendering only: white shapes with ink strokes on paper, and Inter labels. Disputed steps get a
-hazard outline and a numbered tag with white text (4.65:1). Saved XML and exports keep standard BPMN styling.
+bpmn-js is themed for rendering only: white shapes with espresso strokes on cream, Geist labels, a 14px-radius palette.
+Disputed steps get a clay outline and a small numbered tag with white text. Saved XML and exports keep standard styling.
 
 ## Avoid
 
-- Gradients, shadows, translucency and rounded corners.
-- Hazard red as small text (use `signal`), or red used for decoration.
-- Uppercase or mono for sentences.
+- Clay for anything other than "needs you"; a second primary button in a view.
+- Hard borders, dark shadows, square corners, uppercase sentences, codes in place of words.
 - Showing every section at once: one step per screen.

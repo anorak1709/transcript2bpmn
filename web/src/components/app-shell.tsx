@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, KeyRound, LogOut } from "lucide-react"
+import { useEffect, useState } from "react"
 import { NavLink, Outlet } from "react-router"
 import { toast } from "sonner"
 
@@ -20,72 +21,100 @@ const NAV = [
   { to: "/settings", label: "Settings" },
 ]
 
-/** Top bar (MASTER): wordmark, two sections, account. */
+function signOut() {
+  // End the session on the server too (an integration key stays valid).
+  void api
+    .logout()
+    .catch(() => undefined)
+    .finally(() => setApiKey(null))
+}
+
+/** Floating pill navigation (MASTER: the "island"). On phones it folds into a menu button that
+ *  morphs into a cross and opens a full-screen, staggered menu. */
 export function AppShell() {
   const qc = useQueryClient()
   const me = useQuery({ queryKey: ["me"], queryFn: api.me, staleTime: 60_000 })
+  const [menu, setMenu] = useState(false)
+
+  // Close the phone menu on Escape; keep the page from scrolling behind it. Links close it on click.
+  useEffect(() => {
+    if (!menu) return
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenu(false)
+    document.addEventListener("keydown", onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => {
+      document.removeEventListener("keydown", onKey)
+      document.body.style.overflow = prev
+    }
+  }, [menu])
+
+  const linkClass = ({ isActive }: { isActive: boolean }) =>
+    cn(
+      "transition-quiet inline-flex h-9 items-center rounded-full px-4 text-[0.95rem] font-medium",
+      isActive ? "bg-fg text-bg" : "text-fg-muted hover:bg-fg/[0.06] hover:text-fg",
+    )
+
   return (
     <div className="flex min-h-svh flex-col bg-bg">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-4 focus:z-50 focus:bg-surface focus:px-3 focus:py-2"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-50 focus:rounded-full focus:bg-raised focus:px-4 focus:py-2 focus:shadow-float"
       >
         Skip to content
       </a>
-      <header className="border-b-2 border-fg bg-bg">
-        <div className="mx-auto flex h-14 max-w-[1120px] items-center gap-2 px-4 sm:gap-8 sm:px-6">
+
+      <header className="pointer-events-none sticky top-0 z-30 px-4 pt-4">
+        <div className="pointer-events-auto mx-auto flex h-12 w-max max-w-full items-center gap-1 rounded-full border border-fg/[0.08] bg-raised/75 p-1.5 pl-4 shadow-float backdrop-blur-xl">
           <NavLink
             to="/projects"
-            className="macro inline-flex min-h-9 shrink-0 items-center text-[1rem] leading-none tracking-[-0.03em] sm:text-[1.2rem]"
+            className="mr-2 inline-flex min-h-9 shrink-0 items-center text-[1.05rem] font-semibold tracking-[-0.02em]"
           >
             <span className="sm:hidden" aria-hidden>
               T2B
             </span>
             <span className="sr-only sm:hidden">Transcript to BPMN</span>
             <span className="hidden sm:inline">
-              Transcript
-              <span className="text-hazard" aria-hidden>
-                →
-              </span>
-              <span className="sr-only"> to </span>BPMN
-              <sup className="ml-0.5 font-mono text-[0.6rem] tracking-normal" aria-hidden>
-                ®
-              </sup>
+              Transcript <span className="text-fg-subtle">to</span> BPMN
             </span>
           </NavLink>
-          <nav aria-label="Main" className="flex items-center gap-0 sm:gap-1">
+
+          <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
             {NAV.map(({ to, label }) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  cn(
-                    "transition-quiet inline-flex h-9 items-center px-2 font-mono text-[0.78rem] font-semibold tracking-[0.08em] uppercase sm:px-3",
-                    isActive ? "bg-fg text-bg" : "text-fg-muted hover:bg-surface hover:text-fg",
-                  )
-                }
-              >
+              <NavLink key={to} to={to} className={linkClass}>
                 {label}
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto">
+
+          {me.data?.sandbox && (
+            <span
+              role="status"
+              className="ml-1 hidden rounded-full bg-sage-tint px-2.5 py-1 text-xs font-medium whitespace-nowrap text-sage sm:inline"
+              title="A demo copy: AI is switched off and it's deleted within a day."
+            >
+              Demo
+            </span>
+          )}
+
+          <div className="ml-1 hidden sm:block">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="normal-case tracking-normal text-fg-muted"
-                  aria-label="Signed in: account menu"
-                >
-                  <KeyRound aria-hidden />{" "}
-                  <span className="hidden max-w-48 truncate sm:inline">{me.data?.email ?? "Signed in"}</span>
+                <Button variant="ghost" size="sm" className="text-fg-muted" aria-label="Signed in: account menu">
+                  <KeyRound aria-hidden />
+                  <span className="max-w-44 truncate">{me.data?.email ?? "Account"}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-64">
                 <DropdownMenuLabel className="font-normal text-fg-muted">
                   {me.data?.email ? `Signed in as ${me.data.email}` : "Signed in with an API key"}
                   {me.data && <span className="block text-fg">{me.data.workspace.name}</span>}
+                  {me.data?.sandbox && (
+                    <span className="mt-1 block text-xs">
+                      Demo sandbox: explore, settle points, edit and export. AI is off; this copy is deleted within a
+                      day.
+                    </span>
+                  )}
                 </DropdownMenuLabel>
                 {(me.data?.workspaces.length ?? 0) > 1 && (
                   <>
@@ -111,28 +140,85 @@ export function AppShell() {
                   </>
                 )}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onSelect={() => {
-                    // End the session on the server too (an integration key stays valid).
-                    void api
-                      .logout()
-                      .catch(() => undefined)
-                      .finally(() => setApiKey(null))
-                  }}
-                >
+                <DropdownMenuItem onSelect={signOut}>
                   <LogOut aria-hidden /> Sign out of this browser
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
+
+          {/* Phones: the menu button. Two bars that rotate into a cross. */}
+          <button
+            type="button"
+            className="relative ml-1 inline-flex size-9 items-center justify-center rounded-full hover:bg-fg/[0.06] sm:hidden"
+            aria-expanded={menu}
+            aria-controls="phone-menu"
+            aria-label={menu ? "Close menu" : "Open menu"}
+            onClick={() => setMenu((m) => !m)}
+          >
+            <span
+              aria-hidden
+              className={cn(
+                "absolute h-[1.5px] w-5 rounded-full bg-fg transition-transform duration-500 ease-spring",
+                menu ? "rotate-45" : "-translate-y-[3.5px]",
+              )}
+            />
+            <span
+              aria-hidden
+              className={cn(
+                "absolute h-[1.5px] w-5 rounded-full bg-fg transition-transform duration-500 ease-spring",
+                menu ? "-rotate-45" : "translate-y-[3.5px]",
+              )}
+            />
+          </button>
         </div>
       </header>
-      {me.data?.sandbox && (
-        <p role="status" className="bg-fg px-6 py-2 text-center font-mono text-[0.78rem] tracking-[0.04em] text-bg">
-          You're in a demo sandbox: explore, settle points, edit and export. AI processing is switched off, and this
-          copy is deleted within a day.
-        </p>
-      )}
+
+      {/* Phone menu: a full-screen glass overlay; links slide up one after another. */}
+      <div
+        id="phone-menu"
+        aria-hidden={!menu}
+        className={cn(
+          "fixed inset-0 z-20 flex flex-col justify-end bg-bg/85 px-6 pt-24 pb-10 backdrop-blur-3xl transition-opacity duration-500 ease-spring sm:hidden",
+          menu ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+      >
+        <nav aria-label="Main" className="flex flex-col gap-2">
+          {NAV.map(({ to, label }, i) => (
+            <NavLink
+              key={to}
+              to={to}
+              tabIndex={menu ? 0 : -1}
+              onClick={() => setMenu(false)}
+              style={{ transitionDelay: menu ? `${100 + i * 60}ms` : "0ms" }}
+              className={({ isActive }) =>
+                cn(
+                  "text-[2.5rem] leading-tight font-semibold tracking-[-0.03em] transition-[transform,opacity] duration-700 ease-spring",
+                  menu ? "translate-y-0 opacity-100" : "translate-y-12 opacity-0",
+                  isActive ? "text-fg" : "text-fg-muted",
+                )
+              }
+            >
+              {label}
+            </NavLink>
+          ))}
+        </nav>
+        <div
+          style={{ transitionDelay: menu ? "260ms" : "0ms" }}
+          className={cn(
+            "mt-10 border-t border-line pt-5 text-sm text-fg-muted transition-[transform,opacity] duration-700 ease-spring",
+            menu ? "translate-y-0 opacity-100" : "translate-y-12 opacity-0",
+          )}
+        >
+          <p className="truncate">{me.data?.email ?? "Signed in with an API key"}</p>
+          {me.data && <p className="text-fg">{me.data.workspace.name}</p>}
+          {me.data?.sandbox && <p className="mt-1 text-sage">Demo sandbox · AI is off · deleted within a day</p>}
+          <Button variant="outline" size="sm" className="mt-4" tabIndex={menu ? 0 : -1} onClick={signOut}>
+            <LogOut aria-hidden /> Sign out
+          </Button>
+        </div>
+      </div>
+
       <main id="main" className="flex-1">
         <Outlet />
       </main>
@@ -140,9 +226,8 @@ export function AppShell() {
   )
 }
 
-/** Document page: 1120px measure with generous margins (MASTER: compact tables in airy pages). */
 export function Page({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("mx-auto w-full max-w-[1120px] px-4 pt-10 pb-20 sm:px-8 sm:pt-14", className)}>{children}</div>
+    <div className={cn("mx-auto w-full max-w-[1120px] px-4 pt-12 pb-28 sm:px-8 sm:pt-16", className)}>{children}</div>
   )
 }

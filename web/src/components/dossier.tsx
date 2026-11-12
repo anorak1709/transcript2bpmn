@@ -1,23 +1,13 @@
-// Shared page pieces in the industrial print style (design-system/transcript-to-bpmn/MASTER.md):
-// uppercase macro type, mono telemetry, compartments drawn with ink rules, red only for "needs you".
+// Shared page pieces in the editorial style (design-system/transcript-to-bpmn/MASTER.md):
+// eyebrow pill, large calm heading, sections that float in as you scroll, clay only for "needs you".
 import { Check, Circle, Contrast, X } from "lucide-react"
 
+import { Reveal } from "@/components/motion"
 import { STATUS_LABEL } from "@/lib/format"
 import type { Job } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-/** "[ TEXT ]": ASCII framing for labels. The brackets are decoration. */
-export function Framed({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      <span aria-hidden>[ </span>
-      {children}
-      <span aria-hidden> ]</span>
-    </>
-  )
-}
-
-/** Page head: a telemetry strip between two ink rules, then the macro title and its actions. */
+/** Page head: eyebrow (a back link or a word), the big heading, one line of facts, actions on the right. */
 export function PageHeader({
   eyebrow,
   title,
@@ -29,24 +19,26 @@ export function PageHeader({
   title: React.ReactNode
   revision?: React.ReactNode
   actions?: React.ReactNode
-  code?: React.ReactNode // telemetry on the right of the strip, e.g. "UNIT / P-01 · REV 4"
+  code?: React.ReactNode // a second, quieter eyebrow: e.g. "Map v2"
 }) {
   return (
-    <header className="mb-12">
-      <div className="label xmarks mb-8 flex min-h-9 flex-wrap items-center justify-between gap-x-6 gap-y-1 border-y-2 border-fg py-1.5 [&_a]:inline-flex [&_a]:min-h-7 [&_a]:items-center">
-        <span>{eyebrow ?? <span aria-hidden>///</span>}</span>
-        {code && <span className="tabular text-fg-subtle">{code}</span>}
-      </div>
+    <Reveal as="header" className="mb-12">
+      {(eyebrow || code) && (
+        <div className="mb-6 flex flex-wrap items-center gap-2">
+          {eyebrow && <span className="eyebrow [&_a]:inline-flex [&_a]:min-h-5 [&_a]:items-center">{eyebrow}</span>}
+          {code && <span className="eyebrow tabular bg-transparent text-fg-subtle">{code}</span>}
+        </div>
+      )}
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
-        <h1 className="macro min-w-0 text-[clamp(2.75rem,8vw,7rem)] break-words">{title}</h1>
-        {actions && <div className="flex flex-wrap items-center gap-2 pb-1">{actions}</div>}
+        <h1 className="min-w-0 text-[clamp(2.25rem,5.5vw,4.25rem)] break-words">{title}</h1>
+        {actions && <div className="flex flex-wrap items-center gap-2 pb-1.5">{actions}</div>}
       </div>
-      {revision && <p className="label tabular mt-5">{revision}</p>}
-    </header>
+      {revision && <p className="tabular mt-4 text-fg-muted">{revision}</p>}
+    </Reveal>
   )
 }
 
-/** A compartment: ink rule across the top, framed mono title, optional telemetry on the right. */
+/** A section: calm heading with an optional note on the right, grouped by space. Floats in on scroll. */
 export function Section({
   title,
   aside,
@@ -61,15 +53,15 @@ export function Section({
   id?: string
 }) {
   return (
-    <section className={className} aria-labelledby={id}>
-      <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t-2 border-fg pt-2.5">
-        <h2 id={id} className="label font-semibold whitespace-nowrap text-fg">
-          <Framed>{title}</Framed>
+    <Reveal as="section" className={className} aria-labelledby={id}>
+      <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id={id} className="text-[1.4rem]">
+          {title}
         </h2>
-        {aside && <div className="label text-fg-subtle sm:text-right">{aside}</div>}
+        {aside && <div className="text-sm text-fg-muted">{aside}</div>}
       </div>
       {children}
-    </section>
+    </Reveal>
   )
 }
 
@@ -80,13 +72,13 @@ export function StatusMark({ job, expired }: { job: Job | null; expired?: boolea
     : !job
       ? [Circle, "Not processed", "text-fg-subtle"]
       : job.status === "done"
-        ? [Check, "Done", "text-fg"]
+        ? [Check, "Done", "text-sage"]
         : job.status === "failed"
           ? [X, "Failed", "text-signal"]
           : [Contrast, `${STATUS_LABEL[job.status]}…`, "text-fg"]
   return (
-    <span className={cn("label inline-flex items-center gap-1.5 whitespace-nowrap", extra)}>
-      <Icon className="size-4 shrink-0" strokeWidth={2.5} aria-hidden />
+    <span className={cn("inline-flex items-center gap-1.5 text-sm font-medium whitespace-nowrap", extra)}>
+      <Icon className="size-4 shrink-0" strokeWidth={2} aria-hidden />
       {text}
     </span>
   )
@@ -105,13 +97,13 @@ export function SourceQuote({
   text: string
 }) {
   return (
-    <figure className="grid grid-cols-[2rem_1fr] gap-x-2">
-      <span className="label tabular pt-1 text-fg-subtle" aria-hidden>
-        {String(index).padStart(2, "0")}
+    <figure className="grid grid-cols-[1.75rem_1fr] gap-x-1">
+      <span className="tabular pt-0.5 text-sm text-fg-subtle" aria-hidden>
+        {index}
       </span>
-      <div className="border-l-2 border-fg pl-3">
+      <div className="border-l-2 border-line-strong pl-3">
         <blockquote className="leading-relaxed">“{text}”</blockquote>
-        <figcaption className="label mt-1.5">
+        <figcaption className="mt-1 text-sm text-fg-muted">
           {speaker}
           {when ? ` · ${when}` : ""}
         </figcaption>

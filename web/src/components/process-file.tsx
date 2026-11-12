@@ -26,12 +26,14 @@ export function AddFiles({
   accept,
   prompt,
   hint,
+  primary,
 }: {
   project: Project
   purpose: "meeting" | "policy"
   accept: string
   prompt: string
   hint: string
+  primary?: boolean // the step's main action (no meetings yet)
 }) {
   const qc = useQueryClient()
   const input = useRef<HTMLInputElement>(null)
@@ -71,7 +73,7 @@ export function AddFiles({
         void handle(e.dataTransfer.files)
       }}
       className={cn(
-        "transition-quiet mt-4 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-dashed px-4 py-4",
+        "transition-quiet mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed px-5 py-5",
         dragging ? "border-fg bg-raised" : "border-line-strong",
       )}
     >
@@ -88,7 +90,12 @@ export function AddFiles({
         className="sr-only"
         onChange={(e) => void handle(e.target.files)}
       />
-      <Button asChild variant="outline" size="sm" disabled={!!uploading}>
+      <Button
+        asChild
+        variant={primary ? "default" : "outline"}
+        size={primary ? "default" : "sm"}
+        disabled={!!uploading}
+      >
         <label htmlFor={id} className="cursor-pointer">
           {uploading ? `Uploading ${uploading}…` : "Choose files"}
         </label>
@@ -141,7 +148,7 @@ export function Speakers({ projectId, refresh }: { projectId: string; refresh: u
                 value={s.role ?? ""}
                 disabled={set.isPending}
                 onChange={(e) => set.mutate({ name: s.name, role: (e.target.value || null) as SpeakerRole | null })}
-                className="h-8 rounded-sm border border-control bg-surface px-2 text-sm text-fg"
+                className="h-9 rounded-lg border border-line-strong bg-raised px-2.5 text-sm text-fg"
               >
                 <option value="">Role not set</option>
                 {(Object.keys(ROLE_LABEL) as SpeakerRole[]).map((r) => (
@@ -196,9 +203,7 @@ function RequestSignoff({ project }: { project: Project }) {
   return (
     <Dialog open={open} onOpenChange={reset}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" disabled={!project.merged_map_id}>
-          Ask someone to sign off…
-        </Button>
+        <Button disabled={!project.merged_map_id}>Ask someone to sign off…</Button>
       </DialogTrigger>
       <DialogContent className="bg-surface">
         {link ? (
@@ -211,7 +216,7 @@ function RequestSignoff({ project }: { project: Project }) {
               </DialogDescription>
             </DialogHeader>
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 rounded-sm border border-line bg-bg px-2 py-1.5 font-mono text-xs break-all">
+              <code className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-1.5 font-mono text-xs break-all">
                 {link}
               </code>
               <Button

@@ -2,39 +2,33 @@ import { useQuery } from "@tanstack/react-query"
 import { useEffect, useRef, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
 
+import { ArrowBubble, Reveal } from "@/components/motion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { auth, setApiKey, verifyKey } from "@/lib/api"
 
 function Title() {
   return (
-    <div className="mb-12">
-      <div className="label xmarks mb-8 flex justify-between border-y-2 border-fg py-1.5">
-        <span>/// Process mapping workspace</span>
-        <span className="text-fg-subtle">T2B® · BPMN 2.0</span>
-      </div>
-      <h1 className="macro text-[clamp(3rem,9vw,5.5rem)]">
-        Transcript
-        <span className="text-hazard" aria-hidden>
-          →
-        </span>
-        <span className="sr-only"> to </span>
-        <br />
-        BPMN
+    <Reveal className="mb-10">
+      <span className="eyebrow">Process mapping workspace</span>
+      <h1 className="mt-6 text-[clamp(2.75rem,8vw,4.5rem)]">
+        Transcript <span className="text-fg-subtle">to</span> BPMN
       </h1>
-      <p className="measure mt-6 text-xl leading-snug text-fg-muted">
+      <p className="measure mt-5 text-xl leading-snug text-fg-muted">
         Turn process interviews into BPMN maps. Every step links back to the words that described it.
       </p>
-    </div>
+    </Reveal>
   )
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="flex min-h-svh flex-col bg-bg">
-      <div className="mx-auto flex w-full max-w-[600px] flex-1 flex-col justify-center px-6 py-16">
+      <div className="mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-center px-4 py-16 sm:px-6">
         <Title />
-        {children}
+        <Reveal delay={120} className="bezel">
+          <div className="bezel-core p-6 sm:p-8">{children}</div>
+        </Reveal>
       </div>
     </main>
   )
@@ -108,6 +102,7 @@ export function SignIn() {
         <div className="mb-10">
           <Button onClick={() => void tryDemo()} disabled={settingUp}>
             {settingUp ? "Setting up your demo…" : "Try the demo"}
+            <ArrowBubble />
           </Button>
           <p className="mt-2 text-sm text-fg-muted">
             Your own copy of two sample processes, with no sign-up. AI is switched off; it's deleted after{" "}

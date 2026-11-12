@@ -48,11 +48,11 @@ export interface BpmnCanvasHandle {
   zoomToFit(): void
 }
 
-// MASTER "themed to match": carbon ink on white shapes over paper, Inter labels (hex: bpmn-js needs literals). Rendering only: the saved
+// MASTER "themed to match": espresso ink on white shapes over cream, Geist labels (hex: bpmn-js needs literals). Rendering only: the saved
 // XML and server-side exports keep standard BPMN styling.
-const FONT = '"Inter Variable", "Inter", system-ui, sans-serif'
+const FONT = '"Geist Variable", "Geist", system-ui, sans-serif'
 const THEME = {
-  bpmnRenderer: { defaultFillColor: "#ffffff", defaultStrokeColor: "#111111", defaultLabelColor: "#111111" },
+  bpmnRenderer: { defaultFillColor: "#ffffff", defaultStrokeColor: "#1f1915", defaultLabelColor: "#1f1915" },
   textRenderer: {
     defaultStyle: { fontFamily: FONT, fontSize: 14, fontWeight: 500, lineHeight: 1.15 },
     externalStyle: { fontFamily: FONT, fontSize: 13, fontWeight: 500, lineHeight: 1.15 },
