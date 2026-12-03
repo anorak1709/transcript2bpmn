@@ -133,3 +133,40 @@ def test_incomplete_azure_config_fails_at_startup(monkeypatch: pytest.MonkeyPatc
     monkeypatch.delenv("LLM_API_VERSION", raising=False)
     with pytest.raises(ValueError, match="LLM_PROVIDER=azure needs"):
         Settings(_env_file=None)
+
+
+def test_transient_errors_are_retried_and_others_are_not(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.llm import provider
+
+    monkeypatch.setattr(provider.time, "sleep", lambda s: None)
+    calls = {"n": 0}
+
+    def flaky() -> str:
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise litellm.exceptions.RateLimitError("busy", llm_provider="openai", model="m")
+        return "ok"
+
+    assert provider.with_retries(flaky, retries=4) == "ok" and calls["n"] == 3
+
+    def bad() -> str:
+        calls["n"] += 1
+        raise litellm.exceptions.BadRequestError("nope", llm_provider="openai", model="m")
+
+    calls["n"] = 0
+    with pytest.raises(litellm.exceptions.BadRequestError):
+        provider.with_retries(bad, retries=4)
+    assert calls["n"] == 1  # a bad request fails the same way again: no retries
+
+    def always_down() -> str:
+        calls["n"] += 1
+        raise litellm.exceptions.Timeout("slow", llm_provider="openai", model="m")
+
+    calls["n"] = 0
+    with pytest.raises(litellm.exceptions.Timeout):
+        provider.with_retries(always_down, retries=2)
+    assert calls["n"] == 3  # first try + 2 retries, then it gives up
+
+
+def test_calls_carry_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _call(monkeypatch, {})["timeout"] == 120

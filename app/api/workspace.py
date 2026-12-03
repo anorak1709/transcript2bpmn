@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.audit import audit
-from app.auth import DB, CurrentPrincipal
+from app.auth import DB, CurrentPrincipal, owner_only
 from app.db.models import Correction, Organization, Transcript
 from app.pipeline.signals import Evidence
 from app.ratelimit import rate_limit
@@ -33,7 +33,7 @@ def get_workspace(db: DB, who: CurrentPrincipal) -> WorkspaceOut:
     return WorkspaceOut.model_validate(db.get_one(Organization, who.org_id), from_attributes=True)
 
 
-@router.put("/workspace")
+@router.put("/workspace", dependencies=[Depends(owner_only)])
 def update_workspace(body: WorkspaceIn, db: DB, who: CurrentPrincipal) -> WorkspaceOut:
     org = db.get_one(Organization, who.org_id)
     org.share_corrections = body.share_corrections

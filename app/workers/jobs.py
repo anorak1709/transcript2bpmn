@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from app import storage
+from app.alerts import alert
 from app.db.models import Job, Project, Transcript
 from app.db.tenancy import bind, system_session
 from app.live import process_chunk, transcript_map
@@ -44,7 +45,10 @@ def run_job(job_id: str, llm: LLMProvider | None = None, transcriber: Transcribe
 
         try:
             suffix = Path(transcript.filename).suffix.lower()
-            if transcript.live_status == "finished":  # a live interview: its lines are already here
+            # Lines already here: a live interview, or a recording transcribed on an earlier run that
+            # then failed. Reuse them instead of paying to transcribe the audio again.
+            reuse = transcript.live_status == "finished" or (suffix in AUDIO_EXTENSIONS and bool(transcript.segments))
+            if reuse:
                 stage("normalizing")
                 raw = [Segment.model_validate(s) for s in transcript.segments or []]
             elif suffix in AUDIO_EXTENSIONS:
@@ -59,8 +63,9 @@ def run_job(job_id: str, llm: LLMProvider | None = None, transcriber: Transcribe
             else:
                 stage("normalizing")
                 raw = ingest.parse(transcript.filename, storage.get(transcript.storage_key))
-            segments = raw if transcript.live_status == "finished" else prepare_segments(raw, llm)
+            segments = raw if reuse else prepare_segments(raw, llm)
             transcript.segments = [s.model_dump() for s in segments]
+            db.commit()  # keep the (paid-for) transcription even if a later stage fails
 
             stage("extracting")
             model = model_from_segments(segments, llm).model  # extract + validate/repair
@@ -89,6 +94,7 @@ def run_job(job_id: str, llm: LLMProvider | None = None, transcriber: Transcribe
             job.status, job.error = "failed", f"{type(e).__name__}: {e}"
             db.commit()
             JOBS.labels("failed").inc()
+            alert(f"Transcript to BPMN: job {job_id} failed at '{current}': {job.error[:300]}")
 
 
 async def process_transcript(ctx: dict[str, Any], job_id: str) -> None:

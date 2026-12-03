@@ -35,3 +35,10 @@ Every push to `master` redeploys. Logs are in the service's **Logs** tab.
 - "Try the demo" is limited to 3 a minute per IP and 20 a minute overall. The overall limit still holds if someone
   fakes their IP behind Render's proxy.
 - Sign-in links go to the Logs tab unless you set `RESEND_API_KEY` and `EMAIL_FROM` (see `docs/deploy-fly.md`).
+
+## Monitoring
+- `GET /health` is liveness (Render restarts on it). `GET /health/ready` checks the database, Redis and object
+  storage and answers 503 naming whichever is down. Point a free uptime monitor (UptimeRobot, Better Stack) at
+  `https://<your-app>.onrender.com/health/ready` to be emailed when, say, Supabase pauses the project.
+- Set `ALERT_WEBHOOK_URL` (a Slack or Discord incoming webhook) in **Environment** to be told when a processing
+  job fails.

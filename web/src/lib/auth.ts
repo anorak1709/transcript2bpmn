@@ -1,17 +1,24 @@
-import { useSyncExternalStore } from "react"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect } from "react"
 
-import { getApiKey } from "@/lib/api"
+import { api, AUTH_EVENT, migrateStoredKey } from "@/lib/api"
 
-function subscribe(onChange: () => void): () => void {
-  window.addEventListener("t2b:auth", onChange)
-  window.addEventListener("storage", onChange) // signed in/out in another tab
-  return () => {
-    window.removeEventListener("t2b:auth", onChange)
-    window.removeEventListener("storage", onChange)
-  }
-}
-
-/** The stored API key; re-renders when it changes (sign in, sign out, 401 anywhere). */
-export function useApiKey(): string | null {
-  return useSyncExternalStore(subscribe, getApiKey, () => null)
+/** Who this browser is signed in as (GET /auth/me), re-checked whenever sign-in state changes. */
+export function useSession() {
+  const qc = useQueryClient()
+  useEffect(() => {
+    // Signed in, out or switched: drop every cached answer from the previous session and refetch.
+    const onChange = () => void qc.resetQueries()
+    window.addEventListener(AUTH_EVENT, onChange)
+    return () => window.removeEventListener(AUTH_EVENT, onChange)
+  }, [qc])
+  return useQuery({
+    queryKey: ["me"],
+    queryFn: async () => {
+      await migrateStoredKey()
+      return api.me()
+    },
+    retry: false,
+    staleTime: 60_000,
+  })
 }

@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { Check, KeyRound, LogOut } from "lucide-react"
 import { useEffect, useState } from "react"
 import { NavLink, Outlet } from "react-router"
@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { api, setApiKey } from "@/lib/api"
+import { api, authChanged } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 const NAV = [
@@ -26,13 +26,12 @@ function signOut() {
   void api
     .logout()
     .catch(() => undefined)
-    .finally(() => setApiKey(null))
+    .finally(authChanged)
 }
 
 /** Floating pill navigation (MASTER: the "island"). On phones it folds into a menu button that
  *  morphs into a cross and opens a full-screen, staggered menu. */
 export function AppShell() {
-  const qc = useQueryClient()
   const me = useQuery({ queryKey: ["me"], queryFn: api.me, staleTime: 60_000 })
   const [menu, setMenu] = useState(false)
 
@@ -126,10 +125,7 @@ export function AppShell() {
                         disabled={w.id === me.data!.workspace.id}
                         onSelect={() =>
                           api.switchWorkspace(w.id).then(
-                            (s) => {
-                              qc.clear()
-                              setApiKey(s.key)
-                            },
+                            () => authChanged(),
                             (e: Error) => toast.error(e.message),
                           )
                         }

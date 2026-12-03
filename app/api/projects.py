@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app import insights, maps, storage
 from app.agenda import build_agenda
 from app.audit import audit
-from app.auth import DB, CurrentPrincipal
+from app.auth import DB, CurrentPrincipal, owner_only
 from app.core.config import get_settings
 from app.db.models import AuditLog, Conflict, Job, MapVersion, Organization, ProcessMap, Project, Transcript
 from app.demo import require_ai
@@ -203,7 +203,7 @@ def get_project(project_id: str, db: DB) -> ProjectOut:
     )
 
 
-@router.delete("/projects/{project_id}")
+@router.delete("/projects/{project_id}", dependencies=[Depends(owner_only)])
 def remove_project(project_id: str, db: DB) -> dict[str, int]:
     counts = delete_project(db, _project(db, project_id))
     db.commit()

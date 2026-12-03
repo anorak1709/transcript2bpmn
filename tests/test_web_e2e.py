@@ -221,12 +221,13 @@ def test_main_workflow_in_the_browser(server: str) -> None:
         assert t.http.get(f"/projects/{project_id}/signoffs").json()[0]["status"] == "approved"
         browser.close()
 
-    # Exactly two failed requests are part of the script: the wrong key at sign-in (401) and
-    # the deliberately stale undo (412). Anything else (incl. CSP violations) fails the test.
+    # Exactly three failed requests are part of the script: "who am I?" before signing in (401: the
+    # session is an HttpOnly cookie, so asking is how the page finds out), the wrong key at sign-in
+    # (401) and the deliberately stale undo (412). Anything else (incl. CSP violations) fails.
     expected = ("status of 401", "status of 412")
     unexpected = [e for e in errors if not any(x in e for x in expected)]
     assert unexpected == [], unexpected
-    assert sorted(x for e in errors for x in expected if x in e) == list(expected)
+    assert sorted(x for e in errors for x in expected if x in e) == ["status of 401", "status of 401", "status of 412"]
 
 
 def test_spa_routes_and_redirects(server: str) -> None:

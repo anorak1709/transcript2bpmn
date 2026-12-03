@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from "react-router"
 import { ArrowBubble, Reveal } from "@/components/motion"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { auth, setApiKey, verifyKey } from "@/lib/api"
+import { auth, authChanged } from "@/lib/api"
 
 function Title() {
   return (
@@ -69,9 +69,8 @@ export function SignIn() {
     setBusy(true)
     setError(null)
     try {
-      // Verify first, store second: storing switches the app to its signed-in view.
-      if (await verifyKey(trimmed)) setApiKey(trimmed)
-      else setError("That key isn't valid or was revoked.")
+      await auth.keySession(trimmed) // the server checks it and keeps it in an HttpOnly cookie
+      authChanged()
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -83,7 +82,8 @@ export function SignIn() {
     setSettingUp(true)
     setError(null)
     try {
-      setApiKey((await auth.sandbox()).key)
+      await auth.sandbox() // the session arrives as a cookie
+      authChanged()
     } catch (err) {
       setError((err as Error).message)
       setSettingUp(false)
@@ -204,8 +204,8 @@ export function AuthCallback() {
     if (started.current || !token) return // a token works once: never send it twice (StrictMode)
     started.current = true
     auth.verify(token).then(
-      (s) => {
-        setApiKey(s.key)
+      () => {
+        authChanged()
         navigate("/projects", { replace: true })
       },
       (e: Error) => setError(e.message),

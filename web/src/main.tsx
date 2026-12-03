@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ApiError } from "@/lib/api"
-import { useApiKey } from "@/lib/auth"
+import { useSession } from "@/lib/auth"
 import { ProjectPage } from "@/pages/project"
 import { ReviewPage } from "@/pages/review"
 import { Projects } from "@/pages/projects"
@@ -44,7 +44,19 @@ function NotFound() {
 }
 
 function RequireKey() {
-  return useApiKey() ? <AppShell /> : <SignIn />
+  const me = useSession()
+  if (me.isPending) return <Skeleton className="m-6 h-[70svh] rounded-3xl bg-surface" aria-busy />
+  if (me.data) return <AppShell />
+  if (me.error instanceof ApiError && me.error.status === 401) return <SignIn />
+  return (
+    <Page>
+      <PageHeader eyebrow="Can't connect" title="The server isn't answering" />
+      <p className="text-fg-muted">It may be starting up. Try again in a minute.</p>
+      <button type="button" className="mt-6 underline" onClick={() => void me.refetch()}>
+        Try again
+      </button>
+    </Page>
+  )
 }
 
 const router = createBrowserRouter(

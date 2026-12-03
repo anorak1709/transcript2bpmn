@@ -29,38 +29,38 @@ import type {
   Usage,
 } from "@/lib/types"
 
-const KEY_STORAGE = "t2b_api_key"
+// The session lives in an HttpOnly cookie the server sets, so no script on the page can read it;
+// the browser sends it with every same-origin request. "Signed in" is simply: /auth/me answers.
+export const AUTH_EVENT = "t2b:auth"
 
-// The key lives in this browser only. Storage can be unavailable (private mode, blocked
-// site data), so every access is guarded and the app still works for the session.
-let memoryKey: string | null = null
-
-export function getApiKey(): string | null {
-  try {
-    return localStorage.getItem(KEY_STORAGE) ?? memoryKey
-  } catch {
-    return memoryKey
-  }
+/** Signed in, out, or switched workspace: everything re-checks who this browser is. */
+export function authChanged(): void {
+  window.dispatchEvent(new Event(AUTH_EVENT))
 }
 
-export function setApiKey(key: string | null): void {
-  memoryKey = key
-  try {
-    if (key) localStorage.setItem(KEY_STORAGE, key)
-    else localStorage.removeItem(KEY_STORAGE)
-  } catch {
-    /* session-only */
-  }
-  window.dispatchEvent(new Event("t2b:auth"))
+// Earlier versions kept the key in localStorage. Move it into the cookie once, then forget it.
+const OLD_KEY_STORAGE = "t2b_api_key"
+let migration: Promise<void> | null = null
+
+export function migrateStoredKey(): Promise<void> {
+  migration ??= (async () => {
+    let key: string | null = null
+    try {
+      key = localStorage.getItem(OLD_KEY_STORAGE)
+      localStorage.removeItem(OLD_KEY_STORAGE)
+    } catch {
+      /* storage blocked: nothing stored either */
+    }
+    if (key) await fetch("/auth/session", jsonInit({ key })).catch(() => undefined)
+  })()
+  return migration
 }
 
-/** Check a key without storing it (sign-in): true if the API accepts it. */
-export async function verifyKey(key: string): Promise<boolean> {
-  const res = await fetch("/usage", { headers: { Authorization: `Bearer ${key}` } })
-  if (res.status === 401) return false
-  if (!res.ok) throw new Error(`The server isn't responding properly (${res.status}). Try again shortly.`)
-  return true
-}
+const jsonInit = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+})
 
 export class ApiError extends Error {
   readonly status: number
@@ -87,13 +87,11 @@ async function request<T>(
   const headers: Record<string, string> = {}
   // Optimistic concurrency: the server refuses (412) if the map moved past this version.
   if (version != null) headers["If-Match"] = `"${version}"`
-  const key = getApiKey()
-  if (key) headers.Authorization = `Bearer ${key}`
   if (contentType) headers["Content-Type"] = contentType
   const res = await fetch(path, { method, headers, body })
   if (res.status === 401) {
-    setApiKey(null) // sends the user back to sign-in
-    throw new ApiError(401, "Your API key is missing or no longer valid.")
+    if (path !== "/auth/me") authChanged() // the session ended: back to sign-in
+    throw new ApiError(401, "You're signed out. Sign in again to continue.")
   }
   if (!res.ok) {
     const data = await res.json().catch(() => null)
@@ -188,7 +186,7 @@ export const api = {
   audit: (limit = 100) => request<AuditEntry[]>("GET", `/audit?limit=${limit}`),
 }
 
-/** Download an export with the API key attached (a plain link can't send the header). */
+/** Download an export as a named file (the session cookie goes along with the request). */
 export function downloadExport(mapId: string, format: "bpmn" | "svg" | "png" | "md" | "docx" | "pdf"): Promise<void> {
   return download(`/maps/${mapId}/export/${format}`, `process.${format}`)
 }
@@ -199,10 +197,7 @@ export function downloadAgenda(projectId: string): Promise<void> {
 }
 
 async function download(path: string, fallback: string): Promise<void> {
-  const key = getApiKey()
-  const res = await fetch(path, {
-    headers: key ? { Authorization: `Bearer ${key}` } : {},
-  })
+  const res = await fetch(path)
   if (!res.ok) {
     const data = await res.json().catch(() => null)
     throw new ApiError(res.status, detail(data, res.status))
@@ -250,7 +245,7 @@ export const review = {
     reviewRequest<Review>(token, { decision, comment }),
 }
 
-/** Sign-up / sign-in without a key yet: never touches the stored key on errors. */
+/** Sign-up / sign-in before there's a session: errors never sign anyone out. */
 async function publicRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -269,4 +264,6 @@ export const auth = {
   verify: (token: string) => publicRequest<Session>("POST", "/auth/verify", { token }),
   demoStatus: () => publicRequest<DemoStatus>("GET", "/demo/status"),
   sandbox: () => publicRequest<Session>("POST", "/demo/sandbox"),
+  /** Sign this browser in with an API key: the server keeps it in the HttpOnly cookie. */
+  keySession: (key: string) => publicRequest<{ status: string }>("POST", "/auth/session", { key }),
 }

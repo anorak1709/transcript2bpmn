@@ -1,5 +1,9 @@
+import logging
 import os
+import random
+import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from typing import Any, TypeVar
 
 import litellm
@@ -13,6 +17,33 @@ from app.core.config import ModelRole, Settings, get_settings
 from app.metrics import timed_llm_call
 
 T = TypeVar("T", bound=BaseModel)
+R = TypeVar("R")
+log = logging.getLogger(__name__)
+
+# Worth another try: the provider was busy or the network hiccuped. Anything else (bad request,
+# auth, schema violation) fails the same way again, so it surfaces at once.
+TRANSIENT: tuple[type[Exception], ...] = (
+    litellm.exceptions.RateLimitError,
+    litellm.exceptions.Timeout,
+    litellm.exceptions.APIConnectionError,
+    litellm.exceptions.InternalServerError,
+    litellm.exceptions.ServiceUnavailableError,
+    litellm.exceptions.BadGatewayError,
+)
+
+
+def with_retries(call: Callable[[], R], retries: int, base_s: float = 2.0, cap_s: float = 30.0) -> R:
+    """Run `call`, retrying transient provider errors with exponential backoff and full jitter."""
+    for attempt in range(retries + 1):
+        try:
+            return call()
+        except TRANSIENT as e:
+            if attempt == retries:
+                raise
+            delay = random.uniform(0, min(cap_s, base_s * 2**attempt))
+            log.warning("LLM call failed (%s); retry %d/%d in %.1fs", type(e).__name__, attempt + 1, retries, delay)
+            time.sleep(delay)
+    raise AssertionError("unreachable")
 
 
 class LLMProvider(ABC):
@@ -44,7 +75,7 @@ class LiteLLMProvider(LLMProvider):
         self, prompt: str, input: str, schema: type[T], model_role: ModelRole, metadata: dict[str, Any] | None = None
     ) -> T:
         with timed_llm_call(model_role):
-            resp = litellm.responses(
+            resp = self._retry(lambda: litellm.responses(
                 model=self.settings.model_for(model_role),
                 instructions=prompt,
                 input=input,
@@ -57,8 +88,9 @@ class LiteLLMProvider(LLMProvider):
                     }
                 },
                 metadata={"model_role": model_role, **(metadata or {})},
+                timeout=self.settings.llm_timeout_s,
                 **self._conn(),
-            )
+            ))  # fmt: skip
         assert isinstance(resp, ResponsesAPIResponse)  # sync, non-streaming call
         return schema.model_validate_json(resp.output_text)
 
@@ -66,8 +98,16 @@ class LiteLLMProvider(LLMProvider):
         if not texts:
             return []
         with timed_llm_call("embed"):
-            resp = litellm.embedding(model=self.settings.model_for("embed"), input=texts, **self._conn())
+            resp = self._retry(
+                lambda: litellm.embedding(
+                    model=self.settings.model_for("embed"), input=texts, timeout=self.settings.llm_timeout_s,
+                    **self._conn(),
+                )
+            )  # fmt: skip
         return [list(d["embedding"]) for d in resp.data]
+
+    def _retry(self, call: Callable[[], R]) -> R:
+        return with_retries(call, self.settings.llm_retries)
 
     def _conn(self) -> dict[str, Any]:
         s = self.settings

@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     llm_api_base: str | None = None
     llm_api_key: str | None = None
     llm_api_version: str | None = None  # Azure only
+    llm_timeout_s: float = 120  # per request; long transcripts are batched, so one call stays well under this
+    llm_retries: int = 4  # extra attempts on rate limits, timeouts, connection and 5xx errors
 
     # No defaults on purpose: model names are picked per deployment, never hardcoded.
     model_extract: str = ""
@@ -80,6 +82,7 @@ class Settings(BaseSettings):
 
     # Public URL of the web app, used in magic-link and invite emails.
     public_url: str = "http://localhost:8000"
+    alert_webhook_url: str | None = None  # Slack or Discord incoming webhook: told when a job fails
     # Header the platform's proxy sets to the real client IP (Fly: fly-client-ip). Empty: the socket
     # peer, which uvicorn's --proxy-headers takes from X-Forwarded-For (spoofable behind some proxies).
     client_ip_header: str = "fly-client-ip"

@@ -1,7 +1,9 @@
 """Review queue, corrections flywheel, improvements, sign-up, demo sandboxes, live interviews,
 element evidence and the Camunda push: through the API, with the stand-in AI (no credits)."""
 
+import io
 import re
+import wave
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -16,7 +18,7 @@ from app.models.process import ProcessModel
 from app.models.transcript import Segment
 from app.pipeline.edit import EditPlan
 from app.pipeline.transcribe.base import Transcriber, Transcription
-from tests.conftest import FakeLLM, TenantCtx, make_tenant, needs_services
+from tests.conftest import FakeLLM, TenantCtx, gold_model, make_tenant, needs_services
 from tests.test_projects import CASE, merged_project
 from tests.test_validate import ScriptedLLM
 
@@ -143,6 +145,14 @@ def _capture_emails(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, str]]:
     return sent
 
 
+def _session(r: Any) -> str:
+    """The browser session key, which only ever travels in the HttpOnly cookie."""
+    cookie = r.headers.get("set-cookie", "")
+    assert "t2b_session=" in cookie and "HttpOnly" in cookie and "SameSite=lax" in cookie, cookie
+    key: str = r.cookies["t2b_session"]
+    return key
+
+
 def _link_token(mail: dict[str, str]) -> str:
     m = re.search(r"token=(ml_[\w-]+)", mail["text"])
     assert m, mail
@@ -158,10 +168,11 @@ def test_sign_up_by_magic_link_and_invite_a_colleague(monkeypatch: pytest.Monkey
     assert sent[-1]["to"] == email and "/app/auth?token=ml_" in sent[-1]["text"]
     token = _link_token(sent[-1])
 
-    s = anon.post("/auth/verify", json={"token": token}).json()
-    assert s["email"] == email and s["workspace_name"].startswith("ana.")
+    r = anon.post("/auth/verify", json={"token": token})
+    s, ana_key = r.json(), _session(r)
+    assert s["email"] == email and s["workspace_name"].startswith("ana.") and "key" not in s  # cookie only
     assert anon.post("/auth/verify", json={"token": token}).status_code == 401  # one use only
-    ana = TestClient(app, headers={"Authorization": f"Bearer {s['key']}"})
+    ana = TestClient(app, headers={"Authorization": f"Bearer {ana_key}"})
     me = ana.get("/auth/me").json()
     assert me["email"] == email and me["workspace"]["role"] == "owner" and not me["sandbox"]
     assert ana.post("/projects", json={"name": "Hiring"}).status_code == 201  # a real, usable workspace
@@ -170,9 +181,10 @@ def test_sign_up_by_magic_link_and_invite_a_colleague(monkeypatch: pytest.Monkey
     colleague = f"bo.{datetime.now().timestamp()}@example.com"
     inv = ana.post("/invites", json={"email": colleague})
     assert inv.status_code == 201 and sent[-1]["to"] == colleague and "invited" in sent[-1]["text"]
-    bo = anon.post("/auth/verify", json={"token": _link_token(sent[-1])}).json()
+    r = anon.post("/auth/verify", json={"token": _link_token(sent[-1])})
+    bo = r.json()
     assert bo["workspace_id"] == s["workspace_id"]
-    bo_client = TestClient(app, headers={"Authorization": f"Bearer {bo['key']}"})
+    bo_client = TestClient(app, headers={"Authorization": f"Bearer {_session(r)}"})
     assert [p["name"] for p in bo_client.get("/projects").json()] == ["Hiring"]
     assert {m["email"] for m in ana.get("/members").json()} == {email, colleague}
     assert ana.get("/invites").json() == []  # accepted
@@ -212,7 +224,7 @@ def test_demo_sandbox_is_instant_ai_free_and_expires(monkeypatch: pytest.MonkeyP
     r = anon.post("/demo/sandbox")
     assert r.status_code == 201, r.text
     org_id = r.json()["workspace_id"]
-    v = TestClient(app, headers={"Authorization": f"Bearer {r.json()['key']}"})
+    v = TestClient(app, headers={"Authorization": f"Bearer {_session(r)}"})
     projects = v.get("/projects").json()
     assert sorted(p["name"] for p in projects) == ["New employee onboarding", "Supplier invoice approval"]
     invoice = next(p for p in projects if p["name"] == "Supplier invoice approval")
@@ -358,3 +370,80 @@ def test_global_cap_ignores_spoofed_ips() -> None:
     with pytest.raises(HTTPException) as e:
         asyncio.run(check(reqs[2]))  # type: ignore[arg-type]
     assert e.value.status_code == 429
+
+
+def test_browser_session_lives_in_a_cookie_and_refuses_cross_site_writes(tenant: TenantCtx) -> None:
+    browser = TestClient(app)  # no Authorization header: like a browser page
+    assert browser.post("/auth/session", json={"key": "t2b_nope_nope"}).status_code == 401
+    r = browser.post("/auth/session", json={"key": tenant.key})
+    assert r.status_code == 200 and "HttpOnly" in r.headers["set-cookie"]
+    assert browser.get("/projects").status_code == 200  # the cookie signs requests in
+
+    # A write only counts when it comes from this site's own pages.
+    body = {"name": "x"}
+    assert browser.post("/projects", json=body, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert browser.post("/projects", json=body, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert browser.post("/projects", json=body, headers={"Sec-Fetch-Site": "same-origin"}).status_code == 201
+
+    out = browser.post("/auth/logout", headers={"Sec-Fetch-Site": "same-origin"})
+    assert out.status_code == 200 and "t2b_session=" in out.headers["set-cookie"]
+    assert browser.get("/projects").status_code == 401  # cookie cleared
+    assert tenant.client.get("/projects").status_code == 200  # the integration key itself still works
+
+
+def test_only_owners_run_workspace_admin(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent = _capture_emails(monkeypatch)
+    anon = TestClient(app)
+    owner_email, member_email = (f"{n}.{datetime.now().timestamp()}@example.com" for n in ("own", "mem"))
+    anon.post("/auth/magic-link", json={"email": owner_email})
+    owner = TestClient(
+        app,
+        headers={
+            "Authorization": f"Bearer {_session(anon.post('/auth/verify', json={'token': _link_token(sent[-1])}))}"
+        },
+    )
+    project = owner.post("/projects", json={"name": "Hiring"}).json()
+    owner.post("/invites", json={"email": member_email})
+    member = TestClient(
+        app,
+        headers={
+            "Authorization": f"Bearer {_session(anon.post('/auth/verify', json={'token': _link_token(sent[-1])}))}"
+        },
+    )
+    assert member.get("/auth/me").json()["workspace"]["role"] == "member"
+
+    # Members do the work...
+    assert member.get(f"/projects/{project['id']}").status_code == 200
+    assert member.post("/projects", json={"name": "Payroll"}).status_code == 201
+    # ...but workspace admin is the owner's.
+    for method, path, body in [
+        ("POST", "/keys", {"name": "ci"}),
+        ("POST", "/invites", {"email": "x@example.com"}),
+        ("PUT", "/workspace", {"share_corrections": "full"}),
+        ("DELETE", f"/projects/{project['id']}", None),
+    ]:
+        r = member.request(method, path, json=body)
+        assert r.status_code == 403 and "owner" in r.json()["detail"], (method, path, r.text)
+    assert owner.request("DELETE", f"/projects/{project['id']}").status_code == 200
+
+
+def test_a_rerun_reuses_the_paid_for_transcription(tenant: TenantCtx) -> None:
+    """A recording that failed after transcription is processed again without transcribing it twice."""
+    model = gold_model("01_invoice_approval")
+    first = _FakeTranscriber([("Priya", "A supplier invoice lands in the AP inbox and we enter it into the ERP.", 2.0)])
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:  # one second of silence: a real, tiny recording
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000), w.writeframes(b"\0\0" * 8000)
+    t = tenant.upload("call.wav", buf.getvalue()).json()
+
+    class Down(FakeLLM):
+        def structured(self, *a: Any, **k: Any) -> Any:
+            raise RuntimeError("provider down")
+
+    assert tenant.process(t["id"], Down(model), first)["status"] == "failed"
+
+    class NoAudio(Transcriber):
+        def transcribe(self, path: Any) -> Any:
+            raise AssertionError("transcribed twice")
+
+    assert tenant.process(t["id"], FakeLLM(model), NoAudio())["status"] == "done"

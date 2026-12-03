@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.audit import audit
-from app.auth import DB, CurrentPrincipal, create_key
+from app.auth import DB, CurrentPrincipal, create_key, owner_only
 from app.db.models import ApiKey
 from app.ratelimit import rate_limit
 
@@ -47,7 +47,7 @@ def list_keys(db: DB, who: CurrentPrincipal) -> list[KeyOut]:
     return [_out(k, who) for k in db.scalars(select(ApiKey).order_by(ApiKey.created_at))]
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(owner_only)])
 def new_key(body: NewKeyIn, db: DB, who: CurrentPrincipal) -> NewKeyOut:
     key = create_key(db, who.org_id, body.name)
     row = db.scalars(select(ApiKey).where(ApiKey.prefix == key.split("_")[1])).one()
@@ -56,7 +56,7 @@ def new_key(body: NewKeyIn, db: DB, who: CurrentPrincipal) -> NewKeyOut:
     return NewKeyOut(**_out(row, who).model_dump(), key=key)
 
 
-@router.delete("/{key_id}")
+@router.delete("/{key_id}", dependencies=[Depends(owner_only)])
 def revoke_key(key_id: str, db: DB, who: CurrentPrincipal) -> KeyOut:
     k = db.get(ApiKey, key_id)
     if k is None:

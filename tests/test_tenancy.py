@@ -21,6 +21,7 @@ from tests.test_projects import merged_project
 pytestmark = needs_services
 PUBLIC = {
     "/health",
+    "/health/ready",  # an uptime monitor's target: names failing components, never data
     "/editor/{map_id}",
     "/viewer/{map_id}",
     "/openapi.json",
@@ -30,6 +31,7 @@ PUBLIC = {
     "/review/{token}",  # a stakeholder's sign-off link: the token is the credential (tests/test_insights.py)
     "/auth/magic-link",  # sign-up/sign-in: no account yet (tests/test_product.py)
     "/auth/verify",
+    "/auth/session",  # signs a browser in with an API key it already has (tests/test_product.py)
     "/demo/status",  # the public demo (tests/test_product.py)
     "/demo/sandbox",
 }

@@ -11,13 +11,23 @@ import re
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit import audit
-from app.auth import DB, CurrentPrincipal, create_org, create_session
+from app.auth import (
+    DB,
+    CurrentPrincipal,
+    clear_session_cookie,
+    create_org,
+    create_session,
+    owner_only,
+    role_of,
+    set_session_cookie,
+    verify,
+)
 from app.core.config import get_settings
 from app.db.models import ApiKey, Invite, LoginToken, Membership, Organization, User
 from app.db.tenancy import bind, system_session
@@ -89,14 +99,19 @@ class VerifyIn(BaseModel):
 
 
 class SessionOut(BaseModel):
-    key: str
+    """A browser session. The key itself is only ever sent as an HttpOnly cookie."""
+
     email: str
     workspace_id: str
     workspace_name: str
 
 
+def _session_cookie(response: Response, request: Request, key: str) -> None:
+    set_session_cookie(response, request, key, get_settings().session_days * 86400)
+
+
 @public.post("/verify", dependencies=[Depends(ip_limit("verify", 20))])
-def verify_link(body: VerifyIn) -> SessionOut:
+def verify_link(body: VerifyIn, request: Request, response: Response) -> SessionOut:
     """Exchange a magic link for a browser session. First sign-in creates the person's own
     workspace; an invitation link adds them to the inviting one."""
     now = datetime.now(UTC)
@@ -137,7 +152,22 @@ def verify_link(body: VerifyIn) -> SessionOut:
         bind(db, org_id)
         audit(db, "sign_in", "user", user.id, via="invite" if t.invite_id else "magic_link")
         db.commit()
-        return SessionOut(key=key, email=user.email, workspace_id=org_id, workspace_name=name)
+        _session_cookie(response, request, key)
+        return SessionOut(email=user.email, workspace_id=org_id, workspace_name=name)
+
+
+class KeyIn(BaseModel):
+    key: str = Field(max_length=200)
+
+
+@public.post("/session", dependencies=[Depends(ip_limit("key-session", 10))])
+def key_session(body: KeyIn, request: Request, response: Response) -> dict[str, str]:
+    """Sign this browser in with an API key (admins, integrations): the key goes into the same
+    HttpOnly cookie, so the page never keeps it."""
+    if verify(body.key.strip()) is None:
+        raise HTTPException(401, "That key isn't valid or was revoked.")
+    _session_cookie(response, request, body.key.strip())
+    return {"status": "signed in"}
 
 
 class WorkspaceRef(BaseModel):
@@ -169,12 +199,11 @@ def me(db: DB, who: CurrentPrincipal) -> MeOut:
     org = db.get_one(Organization, who.org_id)
     email = None
     workspaces: list[WorkspaceRef] = []
-    role = "owner"  # an API key acts for the whole workspace
+    role = role_of(who)
     if who.user_id:
         user = db.get_one(User, who.user_id)
         email = user.email
         workspaces = _memberships(user.id)
-        role = next((w.role for w in workspaces if w.id == org.id), "member")
     return MeOut(
         email=email,
         workspace=WorkspaceRef(id=org.id, name=org.name, role=role),
@@ -188,7 +217,7 @@ class SwitchIn(BaseModel):
 
 
 @router.post("/auth/switch")
-def switch(body: SwitchIn, db: DB, who: CurrentPrincipal) -> SessionOut:
+def switch(body: SwitchIn, db: DB, who: CurrentPrincipal, request: Request, response: Response) -> SessionOut:
     """Move this browser to another workspace the person belongs to (a new session key)."""
     if not who.user_id or body.workspace_id not in {w.id for w in _memberships(who.user_id)}:
         raise HTTPException(404, "Workspace not found")
@@ -198,15 +227,17 @@ def switch(body: SwitchIn, db: DB, who: CurrentPrincipal) -> SessionOut:
         key = create_session(sys_db, body.workspace_id, user.id, user.email)
         name = sys_db.get_one(Organization, body.workspace_id).name
         sys_db.commit()
-    return SessionOut(key=key, email=user.email, workspace_id=body.workspace_id, workspace_name=name)
+    _session_cookie(response, request, key)
+    return SessionOut(email=user.email, workspace_id=body.workspace_id, workspace_name=name)
 
 
 @router.post("/auth/logout")
-def logout(db: DB, who: CurrentPrincipal) -> dict[str, str]:
+def logout(db: DB, who: CurrentPrincipal, request: Request, response: Response) -> dict[str, str]:
     """End this browser session. Integration API keys are revoked in Settings instead."""
     if who.user_id:
         db.get_one(ApiKey, who.api_key_id).revoked_at = datetime.now(UTC)
         db.commit()
+    clear_session_cookie(response, request)
     return {"status": "signed out"}
 
 
@@ -237,7 +268,7 @@ def list_invites(db: DB) -> list[InviteOut]:
     return [InviteOut.model_validate(i, from_attributes=True) for i in rows]
 
 
-@router.post("/invites", status_code=201)
+@router.post("/invites", status_code=201, dependencies=[Depends(owner_only)])
 def invite(body: EmailIn, db: DB, who: CurrentPrincipal) -> InviteOut:
     """Invite a colleague: they get a sign-in link that adds them to this workspace."""
     org = db.get_one(Organization, who.org_id)
@@ -252,7 +283,7 @@ def invite(body: EmailIn, db: DB, who: CurrentPrincipal) -> InviteOut:
     return InviteOut.model_validate(inv, from_attributes=True)
 
 
-@router.delete("/invites/{invite_id}")
+@router.delete("/invites/{invite_id}", dependencies=[Depends(owner_only)])
 def cancel_invite(invite_id: str, db: DB) -> dict[str, str]:
     inv = db.get(Invite, invite_id)
     if inv is None or inv.accepted_at is not None:
@@ -285,7 +316,7 @@ def demo_status() -> DemoStatus:
     status_code=201,
     dependencies=[Depends(ip_limit("sandbox", 3)), Depends(ip_limit("sandbox-all", 20, per_ip=False))],
 )
-def new_sandbox() -> SessionOut:
+def new_sandbox(request: Request, response: Response) -> SessionOut:
     """One click, no sign-up: a fresh copy of the sample workspace for this visitor, with AI
     switched off, deleted after SANDBOX_HOURS."""
     from app.demo import create_sandbox
@@ -293,4 +324,5 @@ def new_sandbox() -> SessionOut:
     if not get_settings().demo_sandboxes:
         raise HTTPException(404, "The demo isn't enabled on this server")
     org_id, key = create_sandbox()
-    return SessionOut(key=key, email="", workspace_id=org_id, workspace_name="Demo sandbox")
+    set_session_cookie(response, request, key, get_settings().sandbox_hours * 3600)
+    return SessionOut(email="", workspace_id=org_id, workspace_name="Demo sandbox")

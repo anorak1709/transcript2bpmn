@@ -257,7 +257,6 @@ export interface Suggestion {
 }
 
 export interface Session {
-  key: string
   email: string
   workspace_id: string
   workspace_name: string

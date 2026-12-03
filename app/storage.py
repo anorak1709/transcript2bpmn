@@ -12,6 +12,10 @@ if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client  # dev-only stubs
 
 
+class StorageUnavailable(RuntimeError):
+    """The object store answered, but not with the bucket (paused project, bad keys, outage)."""
+
+
 @lru_cache
 def _client() -> "S3Client":
     s = get_settings()
@@ -24,9 +28,18 @@ def _client() -> "S3Client":
     )
     try:
         client.head_bucket(Bucket=s.s3_bucket)
-    except client.exceptions.ClientError:
+    except client.exceptions.ClientError as e:
+        status = e.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+        if status != 404:  # only a bucket that truly doesn't exist is created; anything else is an outage
+            hint = " (Supabase answers 540 when the project is paused)" if status == 540 else ""
+            raise StorageUnavailable(f"Object storage at {s.s3_endpoint_url} answered HTTP {status}{hint}") from e
         client.create_bucket(Bucket=s.s3_bucket)
     return client
+
+
+def check() -> None:
+    """Raise if the bucket can't be reached (readiness check)."""
+    _client().head_bucket(Bucket=get_settings().s3_bucket)
 
 
 def put(key: str, data: bytes) -> None:
