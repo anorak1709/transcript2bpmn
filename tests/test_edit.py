@@ -8,7 +8,7 @@ from app.pipeline.convert import DI, layout, to_bpmn, validate_xsd
 from app.pipeline.edit import EditPlan, OpError, PatchOp, apply_ops, plan_edit
 from app.pipeline.parse_bpmn import NS, read_bpmn
 from app.pipeline.validate import validate
-from tests.conftest import gold_model
+from tests.conftest import FakeLLM, gold_model
 from tests.test_validate import ScriptedLLM
 
 
@@ -237,3 +237,26 @@ def test_unrelated_edit_keeps_every_position_and_hand_drawn_route(invoice: Proce
         ),
     )
     assert layout(moved, keep).edges["f12"] != custom
+
+
+def test_the_editor_model_sees_structure_not_citations_and_citations_survive() -> None:
+    """Chat edits send a compact map (citations are most of a merged map's tokens), yet the ops
+    apply to the full model, so every untouched step keeps its sources."""
+    import json
+
+    from app.pipeline.edit import edit_view, plan_edit
+
+    model = gold_model("01_invoice_approval")
+    view = json.loads(edit_view(model))
+    assert "source_segment_ids" not in json.dumps(view) and "confidence" not in json.dumps(view)
+    assert {n["id"] for n in view["nodes"]} == {n.id for n in model.nodes}
+    plan = EditPlan(ops=[{"op": "rename_node", "node_id": "t_enter", "name": "Key invoice into ERP"}], reply="Renamed.")
+
+    class Planner(FakeLLM):
+        def structured(self, prompt: str, input: str, schema: Any, model_role: Any, metadata: Any = None) -> Any:
+            assert "source_segment_ids" not in input
+            return plan
+
+    edited, _ = plan_edit(Planner(model), model, "rename the entry step")
+    assert next(n for n in edited.nodes if n.id == "t_enter").name == "Key invoice into ERP"
+    assert [n.source_segment_ids for n in edited.nodes] == [n.source_segment_ids for n in model.nodes]

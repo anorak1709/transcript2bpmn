@@ -4,6 +4,7 @@ The LLM never rewrites the whole model, so an edit can't silently drop or rename
 the user didn't mention, and every change is a reviewable, replayable list of ops.
 """
 
+import json
 from collections.abc import Sequence
 from typing import Literal
 
@@ -332,11 +333,33 @@ class Editor:
             raise OpError(f"no open question {op.question_id!r}")
 
 
+def edit_view(model: ProcessModel) -> str:
+    """The map as the editor model sees it: structure only. Citations (long `<meeting>:<segment>`
+    ids) and confidences are most of a merged map's tokens and no edit needs them; ops keep them."""
+    return json.dumps(
+        {
+            "name": model.name,
+            "lanes": [lane.model_dump() for lane in model.lanes],
+            "nodes": [{"id": n.id, "type": n.type, "name": n.name, "lane_id": n.lane_id} for n in model.nodes],
+            "flows": [f.model_dump() for f in model.flows],
+            "open_questions": [
+                {"id": q.id, "question": q.question, "related_node_ids": q.related_node_ids}
+                for q in model.open_questions
+            ],
+        },
+        separators=(",", ":"),
+    )
+
+
 def plan_edit(llm: LLMProvider, model: ProcessModel, instruction: str) -> tuple[ProcessModel, EditPlan]:
     """Ask the LLM ("edit" role) for ops and apply them. One retry, with the error shown to
-    the LLM, if the ops don't apply; raises OpError if the retry fails too."""
+    the LLM, if the ops don't apply; raises OpError if the retry fails too.
+
+    The model sees the compact edit_view (half the tokens of a merged map); ops apply to the full
+    model. Measured: OpenAI's prompt cache only reuses the fixed instructions between edits with
+    different wording (a cache key and splitting the map into its own message didn't change that)."""
     prompt = load_prompt(EDIT_PROMPT)
-    payload = f"## Current model\n{model.model_dump_json()}\n\n## User instruction\n{instruction}"
+    payload = f"## Current model\n{edit_view(model)}\n\n## User instruction\n{instruction}"
     plan = llm.structured(prompt, payload, EditPlan, "edit")
     try:
         return apply_ops(model, plan.ops), plan
