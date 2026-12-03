@@ -1,3 +1,4 @@
+import asyncio
 import shutil
 import tempfile
 from datetime import datetime
@@ -282,9 +283,7 @@ async def process_transcript(transcript_id: str, request: Request, db: DB) -> Jo
     db.flush()
     audit(db, "process", "transcript", t.id, job_id=job.id)
     db.commit()
-    await request.app.state.arq.enqueue_job(
-        "process_transcript", job.id, _job_id=job.id, _queue_name=get_settings().job_queue
-    )
+    await _enqueue(request, "process_transcript", job.id, job_id=job.id)
     return _job_out(job)
 
 
@@ -350,9 +349,7 @@ async def live_chunk(
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "Chunk too large: send shorter chunks")
     storage.put(chunk_key(t, index), data)
-    await request.app.state.arq.enqueue_job(
-        "live_chunk", t.id, index, offset, _job_id=f"live:{t.id}:{index}", _queue_name=get_settings().job_queue
-    )
+    await _enqueue(request, "live_chunk", t.id, index, offset, job_id=f"live:{t.id}:{index}")
     return _live_out(db, t)
 
 
@@ -372,9 +369,7 @@ async def finish_live(transcript_id: str, request: Request, db: DB) -> JobOut:
     db.flush()
     audit(db, "live_finish", "transcript", t.id, lines=len(t.segments or []))
     db.commit()
-    await request.app.state.arq.enqueue_job(
-        "process_transcript", job.id, _job_id=job.id, _queue_name=get_settings().job_queue
-    )
+    await _enqueue(request, "process_transcript", job.id, job_id=job.id)
     return _job_out(job)
 
 
@@ -384,6 +379,23 @@ def get_job(job_id: str, db: DB) -> JobOut:
     if job is None:
         raise HTTPException(404, "Job not found")
     return _job_out(job)
+
+
+_RUNNING: set[asyncio.Task[Any]] = set()  # in-process jobs, kept referenced until they finish
+
+
+async def _enqueue(request: Request, name: str, *args: Any, job_id: str) -> None:
+    """Queue a worker job, or with IN_PROCESS_WORKER run it right here in the background.
+    ponytail: in-process jobs die with the process (a restart mid-job leaves it "queued"; Process
+    again re-runs it); a real worker is the upgrade when that matters."""
+    if get_settings().in_process_worker:
+        from app.workers import jobs
+
+        task = asyncio.create_task(getattr(jobs, name)({}, *args))
+        _RUNNING.add(task)
+        task.add_done_callback(_RUNNING.discard)
+        return
+    await request.app.state.arq.enqueue_job(name, *args, _job_id=job_id, _queue_name=get_settings().job_queue)
 
 
 def _job_out(job: Job) -> JobOut:

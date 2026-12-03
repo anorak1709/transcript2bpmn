@@ -1,0 +1,46 @@
+Neha: Okay, I think that's everyone. Daniel's joining from his car so he might drop. Thanks for making time, I know it's quarter end.
+Daniel: Hi, yeah, can you hear me? I'm parked, it's fine.
+Neha: Perfect. So today is purchasing. How does somebody actually buy something here, from 'I need a thing' to a purchase order going out.
+Ruth: Okay so, it all starts in Cooper. Everyone hates Cooper, but it's where you raise a requisition.
+Neha: Cooper being, sorry, the procurement system?
+Ruth: Yeah, C-O-U-P-A. Coupa. The requester fills in what they want, the cost centre, rough amount, and a supplier if they have one in mind.
+Neha: And then?
+Ruth: Then it goes to the budget holder for that cost centre to approve. That's usually the department head.
+Daniel: That's me, for marketing anyway. I get an email, I click approve or reject in Coupa.
+Neha: What happens if you reject it?
+Daniel: It goes back to the requester with my comment, they fix it, usually the amount or the cost centre is wrong, and they resubmit. Then it comes back to me again.
+Ruth: And if the budget holder just sits on it, after three working days Coupa escalates it to their manager automatically.
+Daniel: Which, to be fair, has happened to me exactly once. [laughs]
+Neha: Good to know. Once it's approved by the budget holder, who picks it up?
+Ruth: Us, procurement. First thing we check is whether the supplier already exists in SAP. Sorry, in the vendor master, which is in SAP.
+Neha: And if they don't?
+Ruth: Then it's a new supplier and that's a whole thing. We send them the onboarding pack. Legal reviews the contract, and at the same time finance sets the vendor up, bank details, tax forms, all that. Both have to be done before we can raise anything.
+Chris: Yeah, and on the finance side we do the bank verification call. We call them back on a number we already had, not the one on the form. That's after the fraud thing last year.
+Neha: What was the fraud thing?
+Chris: Long story. Someone emailed pretending to be a supplier, changed the bank details, we paid eighty grand to the wrong account. We got most of it back. Anyway. Callback on a known number, always.
+Neha: Got it. And legal, Amy, what do you do on a new supplier?
+Amy: We review their terms or send ours, and it goes out for signature through doc you sign. DocuSign. Most of the time it's our standard template, so it's quick.
+Amy: If they want to change the liability clause it can take weeks, but that's rare.
+Neha: Okay. So once the supplier exists, either already or after onboarding, what's next?
+Ruth: Quotes. Depends on the amount. Under ten thousand, we just go with the supplier they asked for. Over ten thousand we need three quotes.
+Ruth: Hang on, no, sorry, I got that slightly wrong. It's ten thousand and over. Ten thousand exactly needs three quotes.
+Neha: So ten K and above, three quotes. Who collects them?
+Ruth: We do. Procurement. We pick the best one, which isn't always the cheapest, and we write a short justification in Coupa.
+Daniel: [crosstalk] and sometimes we already have a quote from the supplier we wanted, which counts as one of the three.
+Ruth: Right, it can count, yeah.
+Neha: And then a purchase order?
+Ruth: Not yet. If it's over fifty thousand the CFO has to approve as well, after the quotes. Under fifty, we go straight to the PO.
+Chris: Is it fifty? I thought the CFO threshold went up to a hundred in the new delegation of authority.
+Ruth: I don't think that's been signed off yet. Is it? [inaudible]
+Chris: I'm honestly not sure. I'd have to check with Mark.
+Neha: Okay, I'll note that as something to confirm, fifty or a hundred. Let's not guess.
+Neha: And when the CFO says no?
+Ruth: Hmm. Honestly I don't think that's ever happened. I guess it'd go back to the requester? I really don't know.
+Neha: Fine, another open item. So after the CFO, or straight away if it's under fifty, the PO.
+Ruth: Yeah, we raise the PO in Coupa, it syncs to SAP automatically overnight, and Coupa emails the PO to the supplier. Then the requester gets a notification that it's been ordered.
+Chris: And from there it's my world. Goods receipt, invoice, three way match. But that's a different process, right?
+Neha: Exactly, that's the invoice process, we've mapped that separately. For today we stop at the PO going out.
+Daniel: Sorry, I'm going to lose signal, I'm going into a car park. Bye!
+Neha: Thanks Daniel. Okay, I think I've got it. Ruth, one last thing, for small stuff, like under five hundred, is there a shortcut?
+Ruth: People use the corporate card for that. Doesn't go through Coupa at all. So, not really part of this.
+Neha: Perfect. Thanks everyone, I'll send the draft map round.

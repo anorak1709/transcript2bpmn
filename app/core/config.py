@@ -106,6 +106,9 @@ class Settings(BaseSettings):
     client_ip_header: str = "fly-client-ip"
     # Free hosts without a worker (Render free): run the hourly purges inside the web process.
     in_process_crons: bool = False
+    # Free hosts without a worker (Render free): run processing jobs inside the web process instead
+    # of queueing them in Redis (a polling worker would use up a free Redis plan's command quota).
+    in_process_worker: bool = False
     # Sign-up by email magic link. No RESEND_API_KEY = links are written to the log (dev only).
     resend_api_key: str | None = None
     email_from: str = "Transcript to BPMN <login@example.com>"

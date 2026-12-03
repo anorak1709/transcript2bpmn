@@ -1,4 +1,5 @@
-# Public demo on Render's free plan: AI switched off, one-click sandbox workspaces.
+# Public demo on Render's free plan. "Try the demo" sandboxes never reach AI (app/demo.py); real
+# workspaces (signed in by email link) process meetings with OpenAI, inside the web process.
 # Postgres (Neon), Redis (Upstash) and file storage (Supabase) are external free tiers. See docs/deploy-render.md.
 services:
   - type: web
@@ -13,13 +14,54 @@ services:
     autoDeploy: true
     envVars:
       - key: DEMO_MODE
-        value: "true" # nothing may call an AI provider
+        value: "false" # sandboxes stay AI-free regardless; real workspaces can process meetings
       - key: DEMO_SANDBOXES
         value: "true"
       - key: SANDBOX_HOURS
         value: "24"
       - key: IN_PROCESS_CRONS
         value: "true"
+      - key: IN_PROCESS_WORKER # no free worker: jobs run inside the web process, no Redis polling
+        value: "true"
+      # AI: measured on the messy refund case ($0.0075 per 7-min meeting, see eval/gold/03_refund_messy)
+      - key: LLM_PROVIDER
+        value: openai
+      - key: LLM_API_KEY # set in the dashboard, never committed
+        sync: false
+      - key: MODEL_EXTRACT
+        value: gpt-6.1-terra
+      - key: MODEL_REPAIR
+        value: gpt-6.1-terra
+      - key: MODEL_EDIT
+        value: gpt-6.1-terra
+      - key: MODEL_MERGE
+        value: gpt-6.1-terra
+      - key: MODEL_FILTER
+        value: gpt-6-luna
+      - key: MODEL_EMBED
+        value: text-embedding-3-large
+      - key: REASONING_EXTRACT
+        value: medium
+      - key: REASONING_REPAIR
+        value: low
+      - key: REASONING_EDIT
+        value: medium
+      - key: REASONING_MERGE
+        value: low
+      - key: REASONING_FILTER
+        value: low
+      - key: TIER_EXTRACT
+        value: flex
+      - key: TIER_REPAIR
+        value: flex
+      - key: TIER_MERGE
+        value: flex
+      - key: TIER_FILTER
+        value: flex
+      - key: TRANSCRIBE_PROVIDER
+        value: openai
+      - key: TRANSCRIBE_MODEL # labels speakers; OpenAI retires it 2027-02-26 (switch to Deepgram before)
+        value: gpt-4o-transcribe-diarize
       - key: CLIENT_IP_HEADER
         value: "" # Render has no Fly-style header; the global sandbox cap covers spoofed IPs
       - key: EXPORT_BROWSER_CHANNEL

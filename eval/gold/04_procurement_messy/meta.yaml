@@ -1,0 +1,12 @@
+meeting_type: general
+notes: >-
+  Synthetic messy discovery interview, plain-text export (Name: text, [crosstalk], [inaudible], [laughs]).
+  Purchase requisition to PO across requester, budget holder, procurement, legal, finance and the CFO.
+  Tests: a reject-and-resubmit loop; a parallel split/join (legal contract review alongside finance vendor
+  setup + bank callback) for new suppliers only; two amount thresholds, one self-corrected ("under ten
+  thousand... no, ten thousand and over"); a disputed CFO threshold ($50k vs $100k) and an unknown CFO
+  rejection path that must become open questions, not invented steps; ASR-mangled names (Cooper -> Coupa,
+  doc you sign -> DocuSign); a fraud anecdote, a car-park sign-off and two out-of-scope topics (the invoice
+  process after the PO, corporate cards under $500) to leave out. Not in the gold flow: Coupa's automatic
+  3-day escalation to the budget holder's manager (a timer; the model has no timer events), and the
+  requester's "ordered" notification (an automatic side effect).

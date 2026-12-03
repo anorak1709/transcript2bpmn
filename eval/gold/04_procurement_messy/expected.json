@@ -1,0 +1,466 @@
+{
+  "name": "Purchase requisition to PO",
+  "lanes": [
+    {
+      "id": "lane_req",
+      "name": "Requester"
+    },
+    {
+      "id": "lane_bh",
+      "name": "Budget Holder"
+    },
+    {
+      "id": "lane_proc",
+      "name": "Procurement"
+    },
+    {
+      "id": "lane_legal",
+      "name": "Legal"
+    },
+    {
+      "id": "lane_fin",
+      "name": "Finance"
+    },
+    {
+      "id": "lane_cfo",
+      "name": "CFO"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start_event",
+      "name": "Purchase needed",
+      "lane_id": "lane_req",
+      "source_segment_ids": [
+        "s3",
+        "s4"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_raise",
+      "type": "user_task",
+      "name": "Raise requisition in Coupa",
+      "lane_id": "lane_req",
+      "source_segment_ids": [
+        "s4",
+        "s6"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_review",
+      "type": "user_task",
+      "name": "Review requisition",
+      "lane_id": "lane_bh",
+      "source_segment_ids": [
+        "s8",
+        "s9"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_approved",
+      "type": "exclusive_gateway",
+      "name": "Requisition approved?",
+      "lane_id": "lane_bh",
+      "source_segment_ids": [
+        "s9",
+        "s11"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_fix",
+      "type": "user_task",
+      "name": "Correct requisition",
+      "lane_id": "lane_req",
+      "source_segment_ids": [
+        "s11"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_supplier",
+      "type": "exclusive_gateway",
+      "name": "Supplier exists in SAP?",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s15"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_pack",
+      "type": "user_task",
+      "name": "Send onboarding pack",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s17"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "p_split",
+      "type": "parallel_gateway",
+      "name": "",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s17"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_contract",
+      "type": "user_task",
+      "name": "Review and sign contract",
+      "lane_id": "lane_legal",
+      "source_segment_ids": [
+        "s17",
+        "s22"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_vendor",
+      "type": "user_task",
+      "name": "Set up vendor in SAP",
+      "lane_id": "lane_fin",
+      "source_segment_ids": [
+        "s17"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_callback",
+      "type": "user_task",
+      "name": "Verify bank details by callback",
+      "lane_id": "lane_fin",
+      "source_segment_ids": [
+        "s18",
+        "s20"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "p_join",
+      "type": "parallel_gateway",
+      "name": "",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s17",
+        "s23"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_ready",
+      "type": "exclusive_gateway",
+      "name": "",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s23"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_amount",
+      "type": "exclusive_gateway",
+      "name": "Amount $10,000 or more?",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s24",
+        "s25"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_quotes",
+      "type": "user_task",
+      "name": "Collect three quotes",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s24",
+        "s26",
+        "s27"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_select",
+      "type": "user_task",
+      "name": "Select quote and justify",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s26"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_quoted",
+      "type": "exclusive_gateway",
+      "name": "",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s29"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_cfo",
+      "type": "exclusive_gateway",
+      "name": "Over CFO threshold?",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s30",
+        "s31"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_cfo",
+      "type": "user_task",
+      "name": "Approve purchase (CFO)",
+      "lane_id": "lane_cfo",
+      "source_segment_ids": [
+        "s30"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_cleared",
+      "type": "exclusive_gateway",
+      "name": "",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s36"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_po",
+      "type": "user_task",
+      "name": "Raise PO in Coupa",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s36",
+        "s37"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_sync",
+      "type": "service_task",
+      "name": "Sync PO to SAP",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s37"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "end",
+      "type": "end_event",
+      "name": "PO sent to supplier",
+      "lane_id": "lane_proc",
+      "source_segment_ids": [
+        "s37",
+        "s39"
+      ],
+      "confidence": 1.0
+    }
+  ],
+  "flows": [
+    {
+      "id": "f1",
+      "source_id": "start",
+      "target_id": "t_raise",
+      "condition": null
+    },
+    {
+      "id": "f2",
+      "source_id": "t_raise",
+      "target_id": "t_review",
+      "condition": null
+    },
+    {
+      "id": "f3",
+      "source_id": "t_review",
+      "target_id": "g_approved",
+      "condition": null
+    },
+    {
+      "id": "f4",
+      "source_id": "g_approved",
+      "target_id": "t_fix",
+      "condition": "Rejected"
+    },
+    {
+      "id": "f5",
+      "source_id": "t_fix",
+      "target_id": "t_review",
+      "condition": null
+    },
+    {
+      "id": "f6",
+      "source_id": "g_approved",
+      "target_id": "g_supplier",
+      "condition": "Approved"
+    },
+    {
+      "id": "f7",
+      "source_id": "g_supplier",
+      "target_id": "t_pack",
+      "condition": "No"
+    },
+    {
+      "id": "f8",
+      "source_id": "t_pack",
+      "target_id": "p_split",
+      "condition": null
+    },
+    {
+      "id": "f9",
+      "source_id": "p_split",
+      "target_id": "t_contract",
+      "condition": null
+    },
+    {
+      "id": "f10",
+      "source_id": "p_split",
+      "target_id": "t_vendor",
+      "condition": null
+    },
+    {
+      "id": "f11",
+      "source_id": "t_vendor",
+      "target_id": "t_callback",
+      "condition": null
+    },
+    {
+      "id": "f12",
+      "source_id": "t_contract",
+      "target_id": "p_join",
+      "condition": null
+    },
+    {
+      "id": "f13",
+      "source_id": "t_callback",
+      "target_id": "p_join",
+      "condition": null
+    },
+    {
+      "id": "f14",
+      "source_id": "p_join",
+      "target_id": "g_ready",
+      "condition": null
+    },
+    {
+      "id": "f15",
+      "source_id": "g_supplier",
+      "target_id": "g_ready",
+      "condition": "Yes"
+    },
+    {
+      "id": "f16",
+      "source_id": "g_ready",
+      "target_id": "g_amount",
+      "condition": null
+    },
+    {
+      "id": "f17",
+      "source_id": "g_amount",
+      "target_id": "t_quotes",
+      "condition": "Yes"
+    },
+    {
+      "id": "f18",
+      "source_id": "t_quotes",
+      "target_id": "t_select",
+      "condition": null
+    },
+    {
+      "id": "f19",
+      "source_id": "t_select",
+      "target_id": "g_quoted",
+      "condition": null
+    },
+    {
+      "id": "f20",
+      "source_id": "g_amount",
+      "target_id": "g_quoted",
+      "condition": "No"
+    },
+    {
+      "id": "f21",
+      "source_id": "g_quoted",
+      "target_id": "g_cfo",
+      "condition": null
+    },
+    {
+      "id": "f22",
+      "source_id": "g_cfo",
+      "target_id": "t_cfo",
+      "condition": "Yes"
+    },
+    {
+      "id": "f23",
+      "source_id": "t_cfo",
+      "target_id": "g_cleared",
+      "condition": null
+    },
+    {
+      "id": "f24",
+      "source_id": "g_cfo",
+      "target_id": "g_cleared",
+      "condition": "No"
+    },
+    {
+      "id": "f25",
+      "source_id": "g_cleared",
+      "target_id": "t_po",
+      "condition": null
+    },
+    {
+      "id": "f26",
+      "source_id": "t_po",
+      "target_id": "t_sync",
+      "condition": null
+    },
+    {
+      "id": "f27",
+      "source_id": "t_sync",
+      "target_id": "end",
+      "condition": null
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "q_cfo_limit",
+      "question": "Is the CFO approval threshold $50,000 or $100,000 under the new delegation of authority?",
+      "related_node_ids": [
+        "g_cfo",
+        "t_cfo"
+      ],
+      "source_segment_ids": [
+        "s30",
+        "s31",
+        "s32",
+        "s33",
+        "s34"
+      ]
+    },
+    {
+      "id": "q_cfo_reject",
+      "question": "What happens when the CFO rejects a purchase?",
+      "related_node_ids": [
+        "t_cfo"
+      ],
+      "source_segment_ids": [
+        "s34",
+        "s35"
+      ]
+    }
+  ]
+}

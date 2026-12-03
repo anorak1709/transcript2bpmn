@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
 from sqlalchemy import func, select
 
 from app import storage
@@ -12,7 +13,7 @@ from app.db.tenancy import system_session
 from app.models.process import TASK_TYPES, ProcessModel
 from app.pipeline.convert import validate_xsd
 from app.projects import purge_expired
-from tests.conftest import FakeLLM, TenantCtx, make_tenant, needs_services
+from tests.conftest import FakeLLM, TenantCtx, gold_model, make_tenant, needs_services
 
 pytestmark = needs_services
 CASE = Path(__file__).parent.parent / "eval" / "gold_merge" / "01_invoice_two_meetings"
@@ -259,3 +260,30 @@ def test_tidy_layout_rearranges_as_a_new_undoable_version(tenant: TenantCtx) -> 
     assert r.status_code == 200, r.text
     assert r.json()["version"] == m["version"] + 1 and r.json()["model"] == m["model"]  # same process
     assert tenant.client.post(f"/maps/{ctx['merged_map_id']}/undo").json()["version"] == m["version"]
+
+
+def test_in_process_worker_runs_jobs_without_a_queue(monkeypatch: pytest.MonkeyPatch) -> None:
+    """IN_PROCESS_WORKER (free hosts): processing runs inside the web process, nothing is queued."""
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from app.core.config import get_settings
+    from app.main import app
+    from app.workers import jobs
+
+    model = gold_model("01_invoice_approval")
+    real = jobs.run_job
+    monkeypatch.setattr(jobs, "run_job", lambda job_id: real(job_id, FakeLLM(model)))  # no AI provider
+    monkeypatch.setattr(get_settings(), "in_process_worker", True)
+    t = make_tenant()
+    with TestClient(app, headers={"Authorization": f"Bearer {t.key}"}) as c:  # lifespan: a live event loop
+        up = c.post(
+            f"/projects/{t.project_id}/transcripts", files={"file": ("m.vtt", (CASE / "transcript_1.vtt").read_bytes())}
+        )
+        job = c.post(f"/transcripts/{up.json()['id']}/process").json()
+        for _ in range(100):
+            if c.get(f"/jobs/{job['id']}").json()["status"] in ("done", "failed"):
+                break
+            time.sleep(0.05)
+        assert c.get(f"/jobs/{job['id']}").json()["status"] == "done"
