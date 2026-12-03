@@ -250,3 +250,12 @@ def test_resolving_a_conflict_can_apply_an_option(tenant: TenantCtx) -> None:
     assert tenant.client.post(f"/conflicts/{owner['id']}/resolve", json={"option": 0}).status_code == 409
     cond = next(c for c in after["conflicts"] if c["kind"] == "condition")
     assert tenant.client.post(f"/conflicts/{cond['id']}/resolve", json={"option": 9}).status_code == 422
+
+
+def test_tidy_layout_rearranges_as_a_new_undoable_version(tenant: TenantCtx) -> None:
+    ctx = merged_project(tenant)
+    m = tenant.client.get(f"/maps/{ctx['merged_map_id']}").json()
+    r = tenant.client.post(f"/maps/{ctx['merged_map_id']}/tidy", headers={"If-Match": f'"{m["version"]}"'})
+    assert r.status_code == 200, r.text
+    assert r.json()["version"] == m["version"] + 1 and r.json()["model"] == m["model"]  # same process
+    assert tenant.client.post(f"/maps/{ctx['merged_map_id']}/undo").json()["version"] == m["version"]

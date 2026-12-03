@@ -241,7 +241,9 @@ def layout(model: ProcessModel, keep: KeptPositions | None = None) -> Layout:
     edges = {
         f.id: keep.edges[f.id]
         if f.id in keep.edges and unmoved(f.source_id) and unmoved(f.target_id)
-        else _route(boxes[f.source_id], boxes[f.target_id])
+        else _route(
+            boxes[f.source_id], boxes[f.target_id], [b for k, b in boxes.items() if k not in (f.source_id, f.target_id)]
+        )
         for f in flows
     }
     return Layout(pool, lane_boxes, boxes, edges)
@@ -251,8 +253,21 @@ def _overlaps(a: Box, b: Box, gap: float = 20) -> bool:
     return a.x < b.x + b.w + gap and b.x < a.x + a.w + gap and a.y < b.y + b.h + gap and b.y < a.y + a.h + gap
 
 
-def _route(s: Box, t: Box) -> list[tuple[float, float]]:
-    """Orthogonal waypoints. Targets to the left (loops, user-moved nodes) go underneath."""
+def _hits(points: list[tuple[float, float]], obstacles: list[Box], pad: float = 6) -> int:
+    """How many obstacles an orthogonal polyline passes through."""
+    n = 0
+    for b in obstacles:
+        for (x1, y1), (x2, y2) in zip(points, points[1:], strict=False):
+            lo_x, hi_x, lo_y, hi_y = min(x1, x2), max(x1, x2), min(y1, y2), max(y1, y2)
+            if lo_x < b.x + b.w + pad and hi_x > b.x - pad and lo_y < b.y + b.h + pad and hi_y > b.y - pad:
+                n += 1
+                break
+    return n
+
+
+def _route(s: Box, t: Box, obstacles: list[Box] | None = None) -> list[tuple[float, float]]:
+    """Orthogonal waypoints that avoid other steps where an elbow can. Targets to the left
+    (loops, user-moved nodes) go underneath."""
     if t.x < s.x + s.w and s.x < t.x + t.w and (t.y >= s.y + s.h or s.y >= t.y + t.h):  # stacked vertically
         down = t.y >= s.y + s.h
         sy, ty = (s.y + s.h, t.y) if down else (s.y, t.y + t.h)
@@ -261,10 +276,20 @@ def _route(s: Box, t: Box) -> list[tuple[float, float]]:
     if t.x < s.x + s.w:
         low = max(s.y + s.h, t.y + t.h) + 20
         return [(s.cx, s.y + s.h), (s.cx, low), (t.cx, low), (t.cx, t.y + t.h)]
-    if abs(s.cy - t.cy) < 1:
-        return [(s.x + s.w, s.cy), (t.x, t.cy)]
-    mid = (s.x + s.w + t.x) / 2
-    return [(s.x + s.w, s.cy), (mid, s.cy), (mid, t.cy), (t.x, t.cy)]
+    sx, tx = s.x + s.w, t.x
+    if abs(s.cy - t.cy) < 1 and not _hits([(sx, s.cy), (tx, t.cy)], obstacles or []):
+        return [(sx, s.cy), (tx, t.cy)]
+    # One elbow: try it in the middle, just after the source, just before the target; else go
+    # round above or below everything in between. First candidate that touches no step wins.
+    gap = min(GAP_X / 2, (tx - sx) / 2)
+    candidates = [[(sx, s.cy), (x, s.cy), (x, t.cy), (tx, t.cy)] for x in ((sx + tx) / 2, sx + gap, tx - gap)]
+    between = [b for b in obstacles or [] if b.x < tx and b.x + b.w > sx]
+    above = max(min([b.y for b in between] + [s.y, t.y]) - 25, ORIGIN_Y + 8)  # stay inside the pool
+    below = max([b.y + b.h for b in between] + [s.y + s.h, t.y + t.h]) + 25
+    for y in (above, below):
+        a, b2 = sx + gap, tx - gap
+        candidates.append([(sx, s.cy), (a, s.cy), (a, y), (b2, y), (b2, t.cy), (tx, t.cy)])
+    return min(candidates, key=lambda pts: _hits(pts, obstacles or []))  # stable: earlier wins ties
 
 
 def to_bpmn(model: ProcessModel, keep: KeptPositions | None = None) -> bytes:
@@ -332,6 +357,12 @@ def to_bpmn(model: ProcessModel, keep: KeptPositions | None = None) -> bytes:
         edge = etree.SubElement(plane, _q(BPMNDI, "BPMNEdge"), id=f"{fid}_di", bpmnElement=fid)
         for x, y in geo.edges[f.id]:
             etree.SubElement(edge, _q(DI, "waypoint"), x=_n(x), y=_n(y))
+        if f.condition:  # on the line just before its arrow: never stacked with a sibling's label
+            (_, y0), (x1, y1) = geo.edges[f.id][-2], geo.edges[f.id][-1]
+            w, h = 7 * len(f.condition) + 6, 14
+            lx, ly = (x1 - w - 6, y1 - h - 4) if abs(y0 - y1) < 1 else (x1 + 6, y1 - h - 10)
+            label = etree.SubElement(edge, _q(BPMNDI, "BPMNLabel"))
+            etree.SubElement(label, _q(DC, "Bounds"), x=_n(lx), y=_n(ly), width=_n(w), height=_n(h))
 
     return etree.tostring(defs, xml_declaration=True, encoding="UTF-8", pretty_print=True)
 

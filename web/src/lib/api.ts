@@ -145,6 +145,7 @@ export const api = {
   chat: (id: string, instruction: string, version: number) =>
     request<ChatResult>("POST", `/maps/${id}/chat`, json({ instruction }), "application/json", version),
   undo: (id: string, version: number) => request<ProcessMap>("POST", `/maps/${id}/undo`, undefined, undefined, version),
+  tidy: (id: string, version: number) => request<ProcessMap>("POST", `/maps/${id}/tidy`, undefined, undefined, version),
   saveBpmn: (id: string, xml: string, version: number) =>
     request<ProcessMap>("PUT", `/maps/${id}/bpmn`, xml, "application/xml", version),
   versions: (id: string) => request<MapVersion[]>("GET", `/maps/${id}/versions`),

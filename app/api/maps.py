@@ -16,6 +16,7 @@ from app.demo import require_ai
 from app.llm.provider import LiteLLMProvider, LLMProvider
 from app.metrics import EXPORTS
 from app.models.process import ProcessModel
+from app.pipeline.convert import KeptPositions
 from app.pipeline.edit import OpError, plan_edit
 from app.pipeline.export import ExportError, render_image, render_pdf, sop_markdown
 from app.pipeline.improve import Suggestion, ai_ideas, suggest
@@ -202,6 +203,18 @@ def undo(map_id: str, db: DB, response: Response, if_match: IfMatch = None) -> M
     except maps.NothingToUndo:
         raise HTTPException(409, "Nothing to undo") from None
     audit(db, "edit", "map", pmap.id, via="undo", version=pmap.current_version)
+    db.commit()
+    _etag(response, pmap)
+    return _out(db, pmap)
+
+
+@router.post("/{map_id}/tidy")
+def tidy(map_id: str, db: DB, response: Response, if_match: IfMatch = None) -> MapOut:
+    """Re-arrange the whole diagram from scratch (manual positions are dropped): a new version,
+    so Undo brings the old arrangement back. The process itself doesn't change."""
+    pmap = _load_for_edit(db, map_id, if_match)
+    maps.commit_version(db, pmap, ProcessModel.model_validate(pmap.model), "layout", KeptPositions())
+    audit(db, "edit", "map", pmap.id, via="tidy", version=pmap.current_version)
     db.commit()
     _etag(response, pmap)
     return _out(db, pmap)

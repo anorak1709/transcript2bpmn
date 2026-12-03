@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { History, Maximize } from "lucide-react"
+import { History, Maximize, Wand2 } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useBlocker, useParams } from "react-router"
 import { toast } from "sonner"
@@ -241,6 +241,14 @@ export function MapEditor() {
     },
     onError: (e) => failed(e),
   })
+  const tidy = useMutation({
+    mutationFn: async () => api.tidy(mapId, await saveIfDirty()), // keep unsaved edits: save, then re-arrange
+    onSuccess: (m) => {
+      setMap(m)
+      toast.success("Diagram re-arranged", { description: "Undo brings your arrangement back." })
+    },
+    onError: (e) => failed(e),
+  })
   const send = useMutation({
     mutationFn: async (text: string) => api.chat(mapId, text, await saveIfDirty()), // chat edits the saved map
     onMutate: (text) => setChat((c) => [...c, { role: "user", text }]),
@@ -373,6 +381,14 @@ export function MapEditor() {
             <TooltipContent>Fit to screen</TooltipContent>
           </Tooltip>
           <HistorySheet mapId={mapId} version={map.version} />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="outline" onClick={() => tidy.mutate()} disabled={tidy.isPending}>
+                <Wand2 aria-hidden /> {tidy.isPending ? "Tidying…" : "Tidy layout"}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Re-arrange the whole diagram. Undo brings yours back.</TooltipContent>
+          </Tooltip>
           <Button variant="outline" onClick={() => undo.mutate()} disabled={!map.can_undo || undo.isPending}>
             {undo.isPending ? "Undoing…" : "Undo"}
           </Button>

@@ -88,3 +88,23 @@ def test_xsd_actually_rejects_invalid_bpmn() -> None:
     bad = to_bpmn(gold_model("02_employee_onboarding")).replace(b'sourceRef="Node_start"', b"")
     with pytest.raises(InvalidBPMN, match="sourceRef"):
         validate_xsd(bad)
+
+
+def test_flows_route_around_steps_and_labels_sit_by_their_arrow() -> None:
+    """A long flow whose straight elbow would cut through another step takes a detour, and a
+    condition label is placed on its own flow (not wherever the viewer would drop it)."""
+    from pathlib import Path
+
+    from app.pipeline.convert import _hits, layout
+
+    gold = ProcessModel.model_validate_json(Path("eval/gold/03_refund_messy/expected.json").read_text())
+    geo = layout(gold)
+    crossing = [
+        f.id
+        for f in gold.flows
+        if _hits(geo.edges[f.id], [b for k, b in geo.nodes.items() if k not in (f.source_id, f.target_id)])
+    ]
+    assert crossing == []
+    assert all(y >= geo.pool.y for pts in geo.edges.values() for _, y in pts)  # detours stay in the pool
+    xml = to_bpmn(gold).decode()
+    assert xml.count("<bpmndi:BPMNLabel>") == sum(1 for f in gold.flows if f.condition)
