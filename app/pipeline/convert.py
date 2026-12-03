@@ -1,11 +1,13 @@
 """ProcessModel -> BPMN 2.0 XML (semantic model + diagram layout). Deterministic, no LLM.
 
-Layout: bpmn-auto-layout (bpmn-io) was evaluated and rejected; it only lays out the first
-participant and has no lane placement (lanes get a default size, nodes ignore them).
-So: x = column from longest-path layering over the flow DAG (back edges ignored),
-y = lane band, with sub-rows when several nodes of one lane share a column.
+Layout: a fresh diagram is laid out by ELK with lanes as horizontal bands (elk_layout.py).
+A diagram someone has already arranged keeps their positions (KeptPositions) and only new nodes
+are placed, by the simple column layout below: x = column from longest-path layering over the
+flow DAG (back edges ignored), y = lane band. That simple layout is also the fallback if ELK fails.
+bpmn-auto-layout (bpmn-io) was evaluated and rejected: no lane placement.
 """
 
+import logging
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -153,9 +155,45 @@ class KeptPositions:
 
 
 GAP_X = COL_W - TASK_SIZE[0]  # horizontal space between consecutive steps
+log = logging.getLogger(__name__)
 
 
 def layout(model: ProcessModel, keep: KeptPositions | None = None) -> Layout:
+    """Lay out the model: ELK for a fresh diagram, the incremental layout when keeping one."""
+    if not keep or not keep.nodes:
+        try:
+            return elk_layout(model)
+        except Exception:  # never lose a diagram to the layout engine
+            log.exception("ELK layout failed; using the simple layout")
+    return simple_layout(model, keep)
+
+
+def elk_layout(model: ProcessModel) -> Layout:
+    from app.pipeline.elk_layout import arrange
+
+    lanes, nodes, flows = _clean(model)
+    pos, heights, routes = arrange(
+        [lid for lid, _ in lanes],
+        [(n.id, n.lane_id, *SIZE.get(n.type, TASK_SIZE)) for n in nodes],
+        [(f.id, f.source_id, f.target_id) for f in flows],
+    )
+    left, top = ORIGIN_X + POOL_LABEL_W + PAD_X, float(ORIGIN_Y)
+    boxes = {n.id: Box(left + pos[n.id][0], top + pos[n.id][1], *SIZE.get(n.type, TASK_SIZE)) for n in nodes}
+    right = max((b.x + b.w for b in boxes.values()), default=left) + PAD_X
+    lane_boxes, y = {}, top
+    for lid, _ in lanes:
+        lane_boxes[lid] = Box(ORIGIN_X + POOL_LABEL_W, y, right - ORIGIN_X - POOL_LABEL_W, heights[lid])
+        y += heights[lid]
+    edges = {
+        f.id: [(left + x, top + yy) for x, yy in routes[f.id]]
+        if f.id in routes
+        else _route(boxes[f.source_id], boxes[f.target_id])
+        for f in flows
+    }
+    return Layout(Box(ORIGIN_X, top, right - ORIGIN_X, y - top), lane_boxes, boxes, edges)
+
+
+def simple_layout(model: ProcessModel, keep: KeptPositions | None = None) -> Layout:
     """Lay out the model. Nodes in `keep` that are still in the same lane stay where they
     were (e.g. where the user dragged them); everything else gets the computed position.
 
