@@ -1,0 +1,385 @@
+{
+  "name": "Customer refund",
+  "lanes": [
+    {
+      "id": "lane_support",
+      "name": "Customer Support"
+    },
+    {
+      "id": "lane_warehouse",
+      "name": "Warehouse"
+    },
+    {
+      "id": "lane_finance",
+      "name": "Finance"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start_event",
+      "name": "Refund request received",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s8"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_find",
+      "type": "user_task",
+      "name": "Find order in Shopify",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s8"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_window",
+      "type": "exclusive_gateway",
+      "name": "Within 30 days of delivery?",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s10"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_decline",
+      "type": "user_task",
+      "name": "Decline refund and send policy",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s10"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "end_declined",
+      "type": "end_event",
+      "name": "Refund declined",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s10",
+        "s11",
+        "s12"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_damaged",
+      "type": "exclusive_gateway",
+      "name": "Arrived damaged?",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s16"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_photo",
+      "type": "user_task",
+      "name": "Review damage photo",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s16"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_label",
+      "type": "user_task",
+      "name": "Send return label",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s16"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_arrived",
+      "type": "exclusive_gateway",
+      "name": "Return arrived within 14 days?",
+      "lane_id": "lane_warehouse",
+      "source_segment_ids": [
+        "s18",
+        "s19"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_close",
+      "type": "user_task",
+      "name": "Close ticket without refund",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s18",
+        "s19"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "end_closed",
+      "type": "end_event",
+      "name": "Ticket closed",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s19"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_inspect",
+      "type": "user_task",
+      "name": "Inspect returned item",
+      "lane_id": "lane_warehouse",
+      "source_segment_ids": [
+        "s18"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_ready",
+      "type": "exclusive_gateway",
+      "name": "",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s25"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_amount",
+      "type": "exclusive_gateway",
+      "name": "Refund over $250?",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s26",
+        "s29"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_lead",
+      "type": "user_task",
+      "name": "Approve refund (team lead)",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s26"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_fin",
+      "type": "user_task",
+      "name": "Approve refund (finance)",
+      "lane_id": "lane_finance",
+      "source_segment_ids": [
+        "s26",
+        "s34"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "g_approved",
+      "type": "exclusive_gateway",
+      "name": "",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s35"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_issue",
+      "type": "user_task",
+      "name": "Issue refund in Shopify",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s6",
+        "s35"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "t_sync",
+      "type": "service_task",
+      "name": "Sync refund to NetSuite",
+      "lane_id": "lane_finance",
+      "source_segment_ids": [
+        "s6",
+        "s36",
+        "s38"
+      ],
+      "confidence": 1.0
+    },
+    {
+      "id": "end_refunded",
+      "type": "end_event",
+      "name": "Refund issued",
+      "lane_id": "lane_support",
+      "source_segment_ids": [
+        "s43",
+        "s44"
+      ],
+      "confidence": 1.0
+    }
+  ],
+  "flows": [
+    {
+      "id": "f1",
+      "source_id": "start",
+      "target_id": "t_find",
+      "condition": null
+    },
+    {
+      "id": "f2",
+      "source_id": "t_find",
+      "target_id": "g_window",
+      "condition": null
+    },
+    {
+      "id": "f3",
+      "source_id": "g_window",
+      "target_id": "t_decline",
+      "condition": "Over 30 days"
+    },
+    {
+      "id": "f4",
+      "source_id": "t_decline",
+      "target_id": "end_declined",
+      "condition": null
+    },
+    {
+      "id": "f5",
+      "source_id": "g_window",
+      "target_id": "g_damaged",
+      "condition": "Within 30 days"
+    },
+    {
+      "id": "f6",
+      "source_id": "g_damaged",
+      "target_id": "t_photo",
+      "condition": "Damaged"
+    },
+    {
+      "id": "f7",
+      "source_id": "g_damaged",
+      "target_id": "t_label",
+      "condition": "Not damaged"
+    },
+    {
+      "id": "f8",
+      "source_id": "t_label",
+      "target_id": "g_arrived",
+      "condition": null
+    },
+    {
+      "id": "f9",
+      "source_id": "g_arrived",
+      "target_id": "t_close",
+      "condition": "Not within 14 days"
+    },
+    {
+      "id": "f10",
+      "source_id": "t_close",
+      "target_id": "end_closed",
+      "condition": null
+    },
+    {
+      "id": "f11",
+      "source_id": "g_arrived",
+      "target_id": "t_inspect",
+      "condition": "Arrived"
+    },
+    {
+      "id": "f12",
+      "source_id": "t_photo",
+      "target_id": "g_ready",
+      "condition": null
+    },
+    {
+      "id": "f13",
+      "source_id": "t_inspect",
+      "target_id": "g_ready",
+      "condition": null
+    },
+    {
+      "id": "f14",
+      "source_id": "g_ready",
+      "target_id": "g_amount",
+      "condition": null
+    },
+    {
+      "id": "f15",
+      "source_id": "g_amount",
+      "target_id": "t_fin",
+      "condition": "Over $250"
+    },
+    {
+      "id": "f16",
+      "source_id": "g_amount",
+      "target_id": "t_lead",
+      "condition": "$250 or less"
+    },
+    {
+      "id": "f17",
+      "source_id": "t_fin",
+      "target_id": "g_approved",
+      "condition": null
+    },
+    {
+      "id": "f18",
+      "source_id": "t_lead",
+      "target_id": "g_approved",
+      "condition": null
+    },
+    {
+      "id": "f19",
+      "source_id": "g_approved",
+      "target_id": "t_issue",
+      "condition": null
+    },
+    {
+      "id": "f20",
+      "source_id": "t_issue",
+      "target_id": "t_sync",
+      "condition": null
+    },
+    {
+      "id": "f21",
+      "source_id": "t_sync",
+      "target_id": "end_refunded",
+      "condition": null
+    }
+  ],
+  "open_questions": [
+    {
+      "id": "q_threshold",
+      "question": "Is the finance approval threshold $250 (finance, since the March audit) or $500 (what support still applies)?",
+      "related_node_ids": [
+        "g_amount",
+        "t_fin",
+        "t_lead"
+      ],
+      "source_segment_ids": [
+        "s26",
+        "s29",
+        "s30",
+        "s32"
+      ]
+    },
+    {
+      "id": "q_inspection",
+      "question": "When a returned item fails inspection (used or worn), who decides on a partial refund or none?",
+      "related_node_ids": [
+        "t_inspect"
+      ],
+      "source_segment_ids": [
+        "s21",
+        "s22"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+meeting_type: general
+notes: >-
+  Synthetic but deliberately messy discovery interview (consultant + support lead + warehouse + finance,
+  6.7 min, auto-caption style). Tests: narration out of order (starts at the end), a self-correction
+  ("the photo... no, first the date"), a late joiner labelled "Speaker 4" until he names himself, ASR
+  mangling of system names (shop if I / zen desk / net suite / are MA), off-topic chatter (weather, forklift,
+  mute), an edge case the speaker says to leave off the map (social-media escalation), a 14-day wait
+  expressed as a decision, a disagreement inside one meeting ($500 vs $250: gold uses finance's $250 and
+  records both as an open question), and an unowned decision (failed inspection) that must become an open
+  question rather than an invented step. Three lanes; four XORs plus two joins.
