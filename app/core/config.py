@@ -5,6 +5,9 @@ from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ModelRole = Literal["extract", "filter", "repair", "edit", "merge"]
+# Reasoning effort per role ("" = the model's own default). Which values a model accepts varies:
+# e.g. some reject "none"; OpenAI answers 400 for an unsupported one, so a typo fails loudly.
+Effort = Literal["", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 
 class Settings(BaseSettings):
@@ -47,6 +50,11 @@ class Settings(BaseSettings):
     model_edit: str = ""
     model_merge: str = ""  # confirms ambiguous "same step?" pairs when merging meetings
     model_embed: str = ""  # embeddings for entity resolution across meetings
+    reasoning_extract: Effort = ""
+    reasoning_filter: Effort = ""
+    reasoning_repair: Effort = ""
+    reasoning_edit: Effort = ""
+    reasoning_merge: Effort = ""
 
     # Audio transcription (fallback input path). Model name always from env.
     transcribe_provider: str = "openai"
@@ -132,6 +140,10 @@ class Settings(BaseSettings):
             if provider == "azure" and not (base and version):
                 raise ValueError(f"{prefix}_PROVIDER=azure needs an endpoint (API_BASE) and API_VERSION")
         return self
+
+    def effort_for(self, role: ModelRole) -> str:
+        effort: str = getattr(self, f"reasoning_{role}")
+        return effort
 
     def model_for(self, role: ModelRole | Literal["embed"]) -> str:
         name: str = getattr(self, f"model_{role}")

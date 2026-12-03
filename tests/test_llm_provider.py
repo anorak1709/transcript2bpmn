@@ -170,3 +170,15 @@ def test_transient_errors_are_retried_and_others_are_not(monkeypatch: pytest.Mon
 
 def test_calls_carry_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _call(monkeypatch, {})["timeout"] == 120
+
+
+def test_reasoning_effort_is_set_per_role(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert "reasoning" not in _call(monkeypatch, {})  # unset: the model's own default
+    sent = _call(monkeypatch, {"REASONING_EXTRACT": "high", "REASONING_FILTER": "low"})
+    assert sent["reasoning"] == {"effort": "high"}  # _call runs the "extract" role
+
+
+def test_an_unknown_effort_is_refused_at_startup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REASONING_EXTRACT", "extreme")
+    with pytest.raises(ValueError, match="reasoning_extract"):
+        Settings(_env_file=None)

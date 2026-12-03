@@ -89,6 +89,7 @@ class LiteLLMProvider(LLMProvider):
                 },
                 metadata={"model_role": model_role, **(metadata or {})},
                 timeout=self.settings.llm_timeout_s,
+                **self._effort(model_role),
                 **self._conn(),
             ))  # fmt: skip
         assert isinstance(resp, ResponsesAPIResponse)  # sync, non-streaming call
@@ -105,6 +106,10 @@ class LiteLLMProvider(LLMProvider):
                 )
             )  # fmt: skip
         return [list(d["embedding"]) for d in resp.data]
+
+    def _effort(self, role: ModelRole) -> dict[str, Any]:
+        effort = self.settings.effort_for(role)
+        return {"reasoning": {"effort": effort}} if effort else {}  # unset: the model's default
 
     def _retry(self, call: Callable[[], R]) -> R:
         return with_retries(call, self.settings.llm_retries)
