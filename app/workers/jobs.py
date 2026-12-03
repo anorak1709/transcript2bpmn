@@ -10,6 +10,7 @@ from app.alerts import alert
 from app.db.models import Job, Project, Transcript
 from app.db.tenancy import bind, system_session
 from app.live import process_chunk, transcript_map
+from app.llm import usage
 from app.llm.provider import LiteLLMProvider, LLMProvider
 from app.maps import commit_version, create_map, current_positions
 from app.metrics import JOB_STAGE, JOBS
@@ -25,7 +26,12 @@ log = logging.getLogger(__name__)
 
 def run_job(job_id: str, llm: LLMProvider | None = None, transcriber: Transcriber | None = None) -> None:
     """Run the full pipeline for one job, recording each stage on the Job row: the transcript
-    gets its own map, then is merged into its project's map."""
+    gets its own map, then is merged into its project's map. What its AI calls cost is saved too."""
+    with usage.track() as ledger:
+        _run_job(job_id, llm, transcriber, ledger)
+
+
+def _run_job(job_id: str, llm: LLMProvider | None, transcriber: Transcriber | None, ledger: usage.Ledger) -> None:
     with system_session() as db:
         org_id = db.get_one(Job, job_id).organization_id
         bind(db, org_id)  # the job id is trusted (we enqueued it); everything after is org-scoped
@@ -86,12 +92,14 @@ def run_job(job_id: str, llm: LLMProvider | None = None, transcriber: Transcribe
                 stage("merging")
                 merge_into_project(db, project, transcript, model, llm)
             check_policy(db, project, llm)  # the map or the policy changed: refresh the differences
+            job.llm_cost_usd, job.llm_usage = round(ledger.total_usd, 6), ledger.by_role()
             stage("done")
             JOBS.labels("done").inc()
         except Exception as e:
             log.exception("job %s failed", job_id)
             db.rollback()
             job.status, job.error = "failed", f"{type(e).__name__}: {e}"
+            job.llm_cost_usd, job.llm_usage = round(ledger.total_usd, 6), ledger.by_role()  # failures cost too
             db.commit()
             JOBS.labels("failed").inc()
             alert(f"Transcript to BPMN: job {job_id} failed at '{current}': {job.error[:300]}")

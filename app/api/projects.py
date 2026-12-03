@@ -44,6 +44,7 @@ class JobOut(BaseModel):
     status: str
     error: str | None
     map_id: str | None  # this transcript's own map; the merged one is on the project
+    llm_cost_usd: float | None = None  # what this run's AI calls cost
 
 
 class TranscriptOut(BaseModel):
@@ -386,7 +387,10 @@ def get_job(job_id: str, db: DB) -> JobOut:
 
 
 def _job_out(job: Job) -> JobOut:
-    return JobOut(id=job.id, transcript_id=job.transcript_id, status=job.status, error=job.error, map_id=job.map_id)
+    return JobOut(
+        id=job.id, transcript_id=job.transcript_id, status=job.status, error=job.error, map_id=job.map_id,
+        llm_cost_usd=job.llm_cost_usd,
+    )  # fmt: skip
 
 
 def _conflict_out(c: Conflict, index: dict[str, insights.Quote]) -> ConflictOut:

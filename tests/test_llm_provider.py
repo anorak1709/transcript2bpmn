@@ -28,6 +28,9 @@ class Answer(BaseModel):
 
 
 def _call(monkeypatch: pytest.MonkeyPatch, env: dict[str, str]) -> dict[str, Any]:
+    for role in ("EXTRACT", "FILTER", "REPAIR", "EDIT", "MERGE"):  # the developer's own .env must not leak in
+        monkeypatch.delenv(f"REASONING_{role}", raising=False)
+        monkeypatch.delenv(f"TIER_{role}", raising=False)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     captured: dict[str, Any] = {}
@@ -169,7 +172,7 @@ def test_transient_errors_are_retried_and_others_are_not(monkeypatch: pytest.Mon
 
 
 def test_calls_carry_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _call(monkeypatch, {})["timeout"] == 120
+    assert _call(monkeypatch, {})["timeout"] == 600
 
 
 def test_reasoning_effort_is_set_per_role(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -182,3 +185,24 @@ def test_an_unknown_effort_is_refused_at_startup(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("REASONING_EXTRACT", "extreme")
     with pytest.raises(ValueError, match="reasoning_extract"):
         Settings(_env_file=None)
+
+
+def test_flex_tier_is_set_per_role(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert "service_tier" not in _call(monkeypatch, {})
+    assert _call(monkeypatch, {"TIER_EXTRACT": "flex"})["service_tier"] == "flex"
+
+
+def test_each_call_is_priced_and_summed_per_job() -> None:
+    from types import SimpleNamespace as NS
+
+    from app.llm import usage
+
+    u = NS(input_tokens=10_000, input_tokens_details=NS(cached_tokens=4_000), output_tokens=2_000,
+           output_tokens_details=NS(reasoning_tokens=1_500))  # fmt: skip
+    with usage.track() as ledger:
+        usage.record("extract", "openai/gpt-6.1-terra", "default", u)
+        usage.record("extract", "openai/gpt-6.1-terra", "flex", u)
+    full = 6_000 * 1e-6 + 4_000 * 0.05e-6 + 2_000 * 5e-6  # terra: $1 in, $0.05 cached, $5 out per 1M
+    assert ledger.calls[0].cost_usd == pytest.approx(full)
+    assert ledger.calls[1].cost_usd == pytest.approx(full / 2)  # flex: half price
+    assert ledger.by_role()["extract"]["calls"] == 2 and ledger.by_role()["extract"]["reasoning"] == 3_000

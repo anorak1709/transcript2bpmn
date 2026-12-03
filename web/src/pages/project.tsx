@@ -26,7 +26,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, downloadAgenda, downloadExport } from "@/lib/api"
-import { ACCEPTED_UPLOADS, countOf, formatDay, formatDuration } from "@/lib/format"
+import { ACCEPTED_UPLOADS, countOf, formatCost, formatDay, formatDuration } from "@/lib/format"
 import { type Conflict, type Gap, isActive, type Project, type Resolution, type Transcript } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -54,6 +54,7 @@ function MeetingRow({ t, projectId }: { t: Transcript; projectId: string }) {
         <p className="tabular ml-4 hidden text-xs whitespace-nowrap text-fg-muted lg:block">
           {t.segment_count != null ? `${t.segment_count} lines` : formatDuration(t.duration_seconds)}
           {t.created_at ? ` · ${formatDay(t.created_at)}` : ""}
+          {job?.llm_cost_usd != null ? ` · AI ${formatCost(job.llm_cost_usd)}` : ""}
         </p>
         {job?.status === "failed" && job.error && (
           <p className="mt-0.5 ml-4 line-clamp-2 text-xs text-fg-muted">{job.error}</p>

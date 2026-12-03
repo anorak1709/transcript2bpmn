@@ -9,6 +9,7 @@ export interface Job {
   status: JobStatus
   error: string | null
   map_id: string | null
+  llm_cost_usd?: number | null // what this run's AI calls cost
 }
 
 export interface Transcript {

@@ -50,3 +50,8 @@ export function formatDay(iso: string | null | undefined): string {
 }
 
 export const ROLE_LABEL = { owner: "process owner", performer: "does the work", observer: "observer" } as const
+
+/** Dollars for AI usage: cents matter here, so small amounts keep their precision ("$0.0075"). */
+export function formatCost(usd: number): string {
+  return usd >= 0.1 ? `$${usd.toFixed(2)}` : usd >= 0.01 ? `$${usd.toFixed(3)}` : `$${usd.toFixed(4)}`
+}

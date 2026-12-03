@@ -94,3 +94,16 @@ def test_assignment_beats_greedy_on_near_ties() -> None:
     # col 0). Optimal pairs both rows: 1.85 + 1.88.
     w = [[1.9, 1.85], [1.88, 0.0]]
     assert assign(w) == {0: 1, 1: 0}
+
+
+def test_lanes_pair_by_overlap_not_exact_name() -> None:
+    from app.models.process import Lane
+    from eval.metrics import match_lanes
+
+    def lanes(*names: str) -> ProcessModel:
+        return ProcessModel(name="x", lanes=[Lane(id=f"l{i}", name=n) for i, n in enumerate(names)], nodes=[],
+                            flows=[], open_questions=[])  # fmt: skip
+
+    pred = lanes("Support", "Warehouse Returns", "Finance", "Legal")
+    gold = lanes("Customer Support", "Warehouse", "Finance")
+    assert match_lanes(pred, gold) == {"l0": "l0", "l1": "l1", "l2": "l2"}  # "Legal" pairs with nothing

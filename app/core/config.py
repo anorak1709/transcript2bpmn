@@ -8,6 +8,9 @@ ModelRole = Literal["extract", "filter", "repair", "edit", "merge"]
 # Reasoning effort per role ("" = the model's own default). Which values a model accepts varies:
 # e.g. some reject "none"; OpenAI answers 400 for an unsupported one, so a typo fails loudly.
 Effort = Literal["", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
+# Service tier per role ("" = default). "flex" is about half price and slower: fine for background
+# processing, not for the chat editor someone is waiting on. Only some models offer it.
+Tier = Literal["", "flex"]
 
 
 class Settings(BaseSettings):
@@ -40,7 +43,9 @@ class Settings(BaseSettings):
     llm_api_base: str | None = None
     llm_api_key: str | None = None
     llm_api_version: str | None = None  # Azure only
-    llm_timeout_s: float = 120  # per request; long transcripts are batched, so one call stays well under this
+    # Per request. Generous on purpose: a high-effort extraction can take minutes, and a client-side
+    # timeout doesn't stop the provider working (or billing), so a retried timeout is paid twice.
+    llm_timeout_s: float = 600
     llm_retries: int = 4  # extra attempts on rate limits, timeouts, connection and 5xx errors
 
     # No defaults on purpose: model names are picked per deployment, never hardcoded.
@@ -55,6 +60,11 @@ class Settings(BaseSettings):
     reasoning_repair: Effort = ""
     reasoning_edit: Effort = ""
     reasoning_merge: Effort = ""
+    tier_extract: Tier = ""
+    tier_filter: Tier = ""
+    tier_repair: Tier = ""
+    tier_edit: Tier = ""
+    tier_merge: Tier = ""
 
     # Audio transcription (fallback input path). Model name always from env.
     transcribe_provider: str = "openai"
@@ -140,6 +150,10 @@ class Settings(BaseSettings):
             if provider == "azure" and not (base and version):
                 raise ValueError(f"{prefix}_PROVIDER=azure needs an endpoint (API_BASE) and API_VERSION")
         return self
+
+    def tier_for(self, role: ModelRole) -> str:
+        tier: str = getattr(self, f"tier_{role}")
+        return tier
 
     def effort_for(self, role: ModelRole) -> str:
         effort: str = getattr(self, f"reasoning_{role}")

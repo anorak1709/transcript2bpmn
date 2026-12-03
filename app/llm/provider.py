@@ -14,6 +14,7 @@ from openai.lib._pydantic import (
 from pydantic import BaseModel
 
 from app.core.config import ModelRole, Settings, get_settings
+from app.llm import usage
 from app.metrics import timed_llm_call
 
 T = TypeVar("T", bound=BaseModel)
@@ -90,9 +91,12 @@ class LiteLLMProvider(LLMProvider):
                 metadata={"model_role": model_role, **(metadata or {})},
                 timeout=self.settings.llm_timeout_s,
                 **self._effort(model_role),
+                **({"service_tier": tier} if (tier := self.settings.tier_for(model_role)) else {}),
                 **self._conn(),
             ))  # fmt: skip
         assert isinstance(resp, ResponsesAPIResponse)  # sync, non-streaming call
+        tier = self.settings.tier_for(model_role) or "default"
+        usage.record(model_role, self.settings.model_for(model_role), tier, resp.usage)
         return schema.model_validate_json(resp.output_text)
 
     def embed(self, texts: list[str]) -> list[list[float]]:
@@ -105,6 +109,7 @@ class LiteLLMProvider(LLMProvider):
                     **self._conn(),
                 )
             )  # fmt: skip
+        usage.record("embed", self.settings.model_for("embed"), "default", getattr(resp, "usage", None))
         return [list(d["embedding"]) for d in resp.data]
 
     def _effort(self, role: ModelRole) -> dict[str, Any]:

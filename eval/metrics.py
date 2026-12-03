@@ -107,6 +107,23 @@ def match_nodes(pred: ProcessModel, gold: ProcessModel, matcher: Matcher) -> dic
     return mapping | {pe[r].id: ge[c].id for r, c in pairs.items()}
 
 
+def _words(name: str) -> set[str]:
+    return {w for w in name.lower().replace("&", " ").split() if w not in {"and", "the", "team", "dept"}}
+
+
+def match_lanes(pred: ProcessModel, gold: ProcessModel) -> dict[str, str]:
+    """Lanes are few and short ("Support" vs "Customer Support", "Warehouse Returns" vs "Warehouse"),
+    so they pair by best one-to-one overlap rather than the strict same-step test tasks get."""
+
+    def weight(p: str, g: str) -> float:
+        wp, wg = _words(p), _words(g)
+        overlap = len(wp & wg) / min(len(wp), len(wg)) if wp and wg else 0.0
+        return max(overlap, similarity(p, g)) if max(overlap, similarity(p, g)) >= 0.5 else 0.0
+
+    pairs = assign([[weight(p.name, g.name) for g in gold.lanes] for p in pred.lanes])
+    return {pred.lanes[r].id: gold.lanes[c].id for r, c in pairs.items()}
+
+
 def score(
     pred: ProcessModel,
     gold: ProcessModel,
@@ -123,9 +140,7 @@ def score(
     gold_tasks = [n for n in gold.nodes if n.type in TASK_TYPES]
     matched_tasks = [(p, gold_by_id[mapping[p.id]]) for p in pred_tasks if p.id in mapping]
 
-    lanes = matcher(
-        [(lane.id, "lane", lane.name) for lane in pred.lanes], [(lane.id, "lane", lane.name) for lane in gold.lanes]
-    )
+    lanes = match_lanes(pred, gold)
     lane_hits = sum(lanes.get(p.lane_id or "") == g.lane_id for p, g in matched_tasks if g.lane_id)
 
     gold_gateways = [n for n in gold.nodes if n.type in GATEWAY_TYPES]
